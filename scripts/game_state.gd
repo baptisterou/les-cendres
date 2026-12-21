@@ -44,6 +44,7 @@ var echoes_found: Array = []
 var world_seed := 0
 var flags := {}
 var autoplay := false
+var city_fresh := false  # nouvelle partie dans Grisaille
 var stats := {"kills": 0}
 var camp := {}
 var fox_glow := 1.0  # la lueur de Braise, le renard

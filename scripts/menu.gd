@@ -1,6 +1,7 @@
 ## Écran titre.
 extends Control
 
+signal start_city(new_game: bool)
 signal start_expedition
 signal start_campagne(new_game: bool)
 signal start_colonie(new_game: bool)
@@ -8,6 +9,7 @@ signal start_colonie(new_game: bool)
 const Pal = preload("res://scripts/pal.gd")
 const UI = preload("res://scripts/ui.gd")
 const Ash = preload("res://scripts/ash.gd")
+const City = preload("res://scripts/city.gd")
 
 var t := 0.0
 var glow: Texture2D
@@ -47,19 +49,22 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
+	if City.has_save():
+		box.add_child(UI.button("GRISAILLE · CONTINUER", func(): start_city.emit(false), 36))
+		box.add_child(UI.button("NOUVELLE VILLE", func(): start_city.emit(true), 22))
+	else:
+		box.add_child(UI.button("GRISAILLE", func(): start_city.emit(true), 38))
+	box.add_child(UI.label("La ville ouverte. Immense, vivante, jamais la même.", 22, Color(Pal.BONE, 0.55)))
 	if GS.has_save(GS.Mode.CAMPAGNE):
-		box.add_child(UI.button("CAMPAGNE · CONTINUER", func(): start_campagne.emit(false), 34))
+		box.add_child(UI.button("CAMPAGNE · CONTINUER", func(): start_campagne.emit(false), 26))
 		box.add_child(UI.button("NOUVELLE CAMPAGNE", func(): start_campagne.emit(true), 24))
 	else:
-		box.add_child(UI.button("CAMPAGNE", func(): start_campagne.emit(true), 34))
-	box.add_child(UI.label("La Marche vers l'Aube. L'histoire complète.", 22, Color(Pal.BONE, 0.55)))
+		box.add_child(UI.button("CAMPAGNE", func(): start_campagne.emit(true), 26))
 	box.add_child(UI.button("EXPÉDITION", func(): start_expedition.emit(), 28))
-	box.add_child(UI.label("7 nuits pour atteindre la Station Aube. Une seule vie.", 22, Color(Pal.BONE, 0.55)))
 	if GS.has_save(GS.Mode.COLONIE):
 		box.add_child(UI.button("COLONIE · CONTINUER", func(): start_colonie.emit(false), 28))
 	else:
 		box.add_child(UI.button("COLONIE", func(): start_colonie.emit(true), 28))
-	box.add_child(UI.label("Ta colonie grandit d'une session à l'autre. Elle ne meurt jamais.", 22, Color(Pal.BONE, 0.55)))
 
 
 func _process(delta: float) -> void:

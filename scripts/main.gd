@@ -10,10 +10,13 @@ const Dawn = preload("res://scripts/dawn.gd")
 const Cinematic = preload("res://scripts/cinematic.gd")
 const Story = preload("res://scripts/story.gd")
 const Campaign = preload("res://scripts/campaign.gd")
+const City = preload("res://scripts/city.gd")
 
 var current: Node
 var mods := {}
 var fade: ColorRect
+var post: ColorRect
+const POST_DEFAULT := {"vignette": 0.42, "grain": 0.035, "warmth": 1.0, "aberration": 0.0012}
 
 
 func _ready() -> void:
@@ -22,7 +25,7 @@ func _ready() -> void:
 	var post_layer := CanvasLayer.new()
 	post_layer.layer = 1  # sous l'interface (couche 2) : le texte reste net
 	add_child(post_layer)
-	var post := Pal.shader_rect("res://shaders/post.gdshader")
+	post = Pal.shader_rect("res://shaders/post.gdshader")
 	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	post_layer.add_child(post)
 	var layer := CanvasLayer.new()
@@ -45,6 +48,10 @@ func _ready() -> void:
 	elif "--day" in args:
 		GS.new_game(GS.Mode.COLONIE)
 		_day()
+	elif "--city" in args:
+		GS.new_game(GS.Mode.CAMPAGNE)
+		GS.city_fresh = true
+		_switch(City.new())
 	elif "--intro" in args:
 		GS.new_game(GS.Mode.CAMPAGNE)
 		_chapter_intro()
@@ -71,6 +78,9 @@ func _switch(n: Node) -> void:
 	if current:
 		current.queue_free()
 	current = n
+	var params: Dictionary = n.post_params() if n.has_method("post_params") else POST_DEFAULT
+	for k in params:
+		post.material.set_shader_parameter(k, params[k])
 	add_child(n)
 	move_child(n, 0)
 	var tw2 := create_tween()
@@ -79,6 +89,11 @@ func _switch(n: Node) -> void:
 
 func _menu() -> void:
 	var m := Menu.new()
+	m.start_city.connect(func(fresh: bool):
+		GS.new_game(GS.Mode.CAMPAGNE)
+		GS.city_fresh = fresh
+		_switch(City.new())
+	)
 	m.start_expedition.connect(func():
 		GS.new_game(GS.Mode.EXPEDITION)
 		_intro()
