@@ -10,6 +10,7 @@ const Subtitle = preload("res://scripts/subtitle.gd")
 const Chunk = preload("res://scripts/city/chunk.gd")
 const Districts = preload("res://scripts/city/districts.gd")
 const Quests = preload("res://scripts/city/quests.gd")
+const Sfx = preload("res://scripts/city/sfx.gd")
 
 const BLOCK := 640.0
 const CH := BLOCK * 4.0
@@ -54,6 +55,7 @@ const POI_NAMES := {
 const INV_NAMES := {"ferraille": "ferraille", "braise": "braise", "vivres": "vivres", "medicaments": "médicaments", "carburant": "essence", "conserves": "conserves"}
 
 ## L'histoire principale : chaque étape a un lieu et un objectif.
+const MAIN_TITLES := ["Le réveil", "Le garage de Joss", "L'hôpital assiégé", "Retour au Foyer", "Une voix dans la radio", "Le péage de la Milice", "Fin du chapitre"]
 const MAIN := [
 	{"goal": "Écoute Maëlle, au Foyer", "at": Vector2i(0, 0)},
 	{"goal": "Prends le buggy et rejoins le garage de Joss", "at": Vector2i(5, -3)},
@@ -103,9 +105,14 @@ var shoot_cd := 0.0
 var spawn_cd := 0.0
 var save_cd := 10.0
 var district := ""
+var district_t := 0.0
 var banner := {"title": "", "sub": "", "t": 0.0}
 var paused := false
 var intro_done := false
+var tracked := "main"         # mission suivie : "main" ou id d'une quête
+var journal: PanelContainer
+var journal_btn: Button
+var quest_seq := 0
 
 var joy_id := -1
 var joy_origin := Vector2.ZERO
@@ -114,6 +121,8 @@ var brake_held := false
 
 var cam: Camera2D
 var ents: Node2D
+var marks: Node2D
+var sfx: Node
 var glow: Node2D
 var sky: CanvasModulate
 var hud: Control
@@ -141,6 +150,8 @@ func _ready() -> void:
 			tex["tree_%d_%d" % [i, j]] = load("res://assets/city/tree_%d_%d.png" % [i, j])
 	glow_tex = Pal.radial(128, Color.WHITE, 0.0)
 	_load()
+	sfx = Sfx.new()
+	add_child(sfx)
 
 	sky = CanvasModulate.new()
 	add_child(sky)
@@ -148,6 +159,10 @@ func _ready() -> void:
 	ents.z_index = 1
 	ents.draw.connect(_draw_ents)
 	add_child(ents)
+	marks = Node2D.new()
+	marks.z_index = 6
+	marks.draw.connect(_draw_marks)
+	add_child(marks)
 	var glow_layer := CanvasLayer.new()
 	glow_layer.layer = 1
 	glow_layer.follow_viewport_enabled = true
@@ -168,7 +183,7 @@ func _ready() -> void:
 	layer.layer = 2
 	add_child(layer)
 	var ash := Ash.new()
-	ash.count = 45
+	ash.count = 18
 	ash.tint = Color(1.0, 0.97, 0.88, 0.45)
 	layer.add_child(ash)
 	hud = Control.new()
@@ -196,7 +211,26 @@ func _ready() -> void:
 	brake_btn.button_down.connect(func(): brake_held = true)
 	brake_btn.button_up.connect(func(): brake_held = false)
 	layer.add_child(brake_btn)
+	journal_btn = UI.button("MISSIONS", _toggle_journal, 22)
+	journal_btn.custom_minimum_size = Vector2(0, 60)
+	journal_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	journal_btn.offset_left = -228
+	journal_btn.offset_right = -14
+	journal_btn.offset_top = 238
+	journal_btn.offset_bottom = 298
+	layer.add_child(journal_btn)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.08, 0.1, 0.97)
+	sb.border_color = Color(1, 0.83, 0.45, 0.7)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(14)
+	sb.set_content_margin_all(26)
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", sb)
+	journal.visible = false
+	layer.add_child(journal)
 	choice_box = PanelContainer.new()
+	choice_box.add_theme_stylebox_override("panel", sb)
 	choice_box.visible = false
 	layer.add_child(choice_box)
 
@@ -442,10 +476,9 @@ func _action() -> void:
 			in_car = null
 			fox = player + Vector2(-30, 20)
 		"MONTER":
+			sfx.play("yip", -6.0)
 			in_car = action_target
 			in_car.owner = "free"
-			if randf() < 0.5:
-				subtitle.say("Toi", ["Les clés sont sur le contact. Évidemment.", "Encore un peu d'essence. Ça ira.", "Braise, saute derrière !"][randi() % 3], Pal.BONE)
 		"PARLER":
 			_give_quest(action_target)
 		"FOUILLER":
@@ -480,6 +513,7 @@ func _action() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	hud.size = get_viewport_rect().size
+	subtitle.visible = not paused
 	if paused:
 		hud.queue_redraw()
 		return
@@ -490,6 +524,7 @@ func _process(delta: float) -> void:
 		input = kb
 	if GS.autoplay:
 		input = _autopilot()
+		_ui_test()
 		if "--storytest" in OS.get_cmdline_user_args():
 			_story_test()
 	if in_car != null:
@@ -520,9 +555,8 @@ func _process(delta: float) -> void:
 	var pb := _block_of(player)
 	var dname: String = Districts.D[Districts.at_block(seed, pb.x, pb.y)].name
 	if dname != district:
-		if district != "":
-			_banner(dname.to_upper(), "")
 		district = dname
+		district_t = 3.0
 	save_cd -= delta
 	if save_cd <= 0:
 		save_cd = 15.0
@@ -532,12 +566,15 @@ func _process(delta: float) -> void:
 	action_btn.text = action_kind
 	brake_btn.visible = in_car != null
 	sky.color = _sky_color()
+	sfx.update(speed_now(), in_car != null, night_amount(), 1.0 if _nearest_foe(500) != null else 0.0)
 	cam.position = player
 	var speed: float = absf(in_car.v) if in_car != null else 0.0
 	var z := lerpf(0.85, 0.58, clampf(speed / 700.0, 0.0, 1.0))
 	cam.zoom = cam.zoom.lerp(Vector2(z, z), delta * 1.5)
 	banner.t = maxf(0.0, banner.t - delta)
+	district_t = maxf(0.0, district_t - delta)
 	ents.queue_redraw()
+	marks.queue_redraw()
 	glow.queue_redraw()
 	hud.queue_redraw()
 
@@ -584,6 +621,21 @@ func _story_test() -> void:
 		_action()
 
 
+func _ui_test() -> void:
+	var args := OS.get_cmdline_user_args()
+	if "--offer" in args and t > 2.0 and not flags.has("t_offer"):
+		flags.t_offer = true
+		for k in chunks:
+			for poi in chunks[k].pois:
+				if poi.kind in GIVER_KINDS and not flags.has("t_given"):
+					flags.t_given = true
+					player = poi.p + Vector2(0, 300)
+					_give_quest(poi)
+	if "--journal" in args and t > 5.0 and not flags.has("t_j"):
+		flags.t_j = true
+		_toggle_journal()
+
+
 func _autopilot() -> Vector2:
 	if t > 1.0 and in_car == null and action_kind == "MONTER" and t < 20.0 and not "--foot" in OS.get_cmdline_user_args():
 		_action()
@@ -591,6 +643,10 @@ func _autopilot() -> Vector2:
 
 
 ## 0 en plein jour, 1 au cœur de la nuit.
+func speed_now() -> float:
+	return absf(in_car.v) if in_car != null else 0.0
+
+
 func night_amount() -> float:
 	var d := absf(clock - 0.5) * 2.0
 	return smoothstep(0.45, 0.62, d)
@@ -656,6 +712,8 @@ func _update_cars(delta: float) -> void:
 			if absf(c.v) > 250:
 				c.hp -= absf(c.v) * 0.025
 				_burst(nose, Color("ffd27a"), 8)
+				if c == in_car:
+					sfx.play("crash", -4.0, 1.0, 0.3)
 			c.v = -c.v * 0.25
 		else:
 			c.p = next
@@ -710,11 +768,21 @@ func _nearest_foe_to(p: Vector2, r: float):
 	return best
 
 
-func _spawn_foe(p: Vector2, big := false, kind := "calcine") -> void:
+func _horde_left() -> int:
+	var n := 0
+	for f in foes:
+		if f.get("horde", false):
+			n += 1
+	return n
+
+
+func _spawn_foe(p: Vector2, big := false, kind := "calcine") -> Dictionary:
 	var life := 6.0
 	if kind == "calcine":
 		life = 14.0 if big else 3.0
-	foes.append({"p": p, "hp": life, "big": big, "kind": kind, "ph": randf() * TAU, "v": Vector2.ZERO, "flash": 0.0, "cd": 1.0})
+	var f := {"p": p, "hp": life, "big": big, "kind": kind, "ph": randf() * TAU, "v": Vector2.ZERO, "flash": 0.0, "cd": 1.0, "horde": false}
+	foes.append(f)
+	return f
 
 
 func _update_foes(delta: float) -> void:
@@ -728,6 +796,8 @@ func _update_foes(delta: float) -> void:
 		if not _solid(p, 20) and _block_of(p) != Vector2i.ZERO:
 			_spawn_foe(p, randf() < 0.08 + n * 0.1)
 	var chase := lerpf(560.0, 1000.0, n)
+	if randf() < 0.01 and _nearest_foe(450) != null:
+		sfx.play("growl", -12.0, randf_range(0.8, 1.2), 1.5)
 	for f in foes:
 		f.ph += delta * 5.0
 		f.flash = maxf(0.0, f.flash - delta * 4.0)
@@ -737,7 +807,7 @@ func _update_foes(delta: float) -> void:
 		if f.kind == "milice":
 			sp = 140.0
 		var dir := Vector2.ZERO
-		if d < chase and d > 1.0:
+		if (d < chase or f.horde) and d > 1.0:
 			dir = to / d
 			if f.kind == "milice" and d < 320:
 				dir = dir.orthogonal()  # tourne autour et tire
@@ -762,6 +832,8 @@ func _update_foes(delta: float) -> void:
 				in_car.hp -= delta * 6.0
 			else:
 				hp -= delta * (34.0 if f.big else 18.0)
+				if hurt_t <= 0.0:
+					sfx.play("hurt", -6.0, 1.0, 0.5)
 				hurt_t = 0.3
 		if f.kind == "milice":
 			f.cd -= delta
@@ -773,12 +845,13 @@ func _update_foes(delta: float) -> void:
 			foes.erase(f)
 			kills += 1
 			_burst(f.p, Color("ffb45a"), 22)
+			sfx.play("foe_die", -4.0 if f.big else -8.0, 0.8 if f.big else 1.0, 0.05)
 			if f.big:
 				inv.braise += 1
 			if f.kind == "milice":
 				inv.ferraille += 2
 			_notify("kill")
-		elif f.p.distance_to(player) > 1900:
+		elif f.p.distance_to(player) > 1900 and not f.horde:
 			foes.erase(f)
 
 
@@ -802,6 +875,7 @@ func _update_nests(delta: float) -> void:
 			inv.braise += 3
 			_burst(ne.p, Pal.EMBER_HOT, 60)
 			_banner("NID DÉTRUIT", "+3 braise · la rue respire")
+			sfx.play("nest_die")
 			_notify("nest", id)
 
 
@@ -825,6 +899,7 @@ func _shoot(delta: float) -> void:
 	var dir: Vector2 = (target - player).normalized()
 	facing = dir
 	shots.append({"p": player + dir * 22.0, "v": dir * 1150.0, "life": 0.5, "foe": false})
+	sfx.play("shot", -6.0)
 
 
 func _update_shots(delta: float) -> void:
@@ -858,6 +933,7 @@ func _update_shots(delta: float) -> void:
 			shots.erase(s)
 			if hit:
 				_burst(s.p, Pal.EMBER_HOT, 5)
+				sfx.play("hit", -8.0, 1.0, 0.06)
 	for p in fx.duplicate():
 		p.p += p.v * delta
 		p.v *= 0.92
@@ -885,8 +961,9 @@ func _update_fox(delta: float) -> void:
 		var dir := (want - fox).normalized()
 		fox += dir * minf(d * 4.0, 330.0) * delta
 		fox_face = dir
-	if randf() < 0.002 and _nearest_foe(500) != null:
+	if randf() < 0.0004 and _nearest_foe(500) != null:
 		subtitle.say("Braise", "* grogne, le poil hérissé *", Pal.EMBER_HOT)
+		sfx.play("growl", -8.0)
 
 
 func _die() -> void:
@@ -912,7 +989,7 @@ func _quest_from(id: String):
 
 func _give_quest(poi: Dictionary) -> void:
 	if quests.size() >= 3:
-		subtitle.say("Survivant", "Tu as déjà trop sur les bras. Reviens plus tard.", Pal.MOSS)
+		subtitle.say("Survivant", "Tu as déjà trois missions en cours. Termine-en une d'abord.", Pal.MOSS)
 		return
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([seed, poi.id, given.get(poi.id, 0)])
@@ -923,6 +1000,7 @@ func _give_quest(poi: Dictionary) -> void:
 			q.type = "hunt"
 			q.n = 10
 			q.count = 0
+			q.title = "Chasse de nuit"
 			q.goal = "Abats 10 Calcinés"
 		else:
 			q.target = block_center(b)
@@ -931,10 +1009,63 @@ func _give_quest(poi: Dictionary) -> void:
 		q.target = Vector2(roundf(q.target.x / BLOCK) * BLOCK, roundf(q.target.y / BLOCK) * BLOCK)
 	elif q.type == "race":
 		q.idx = 0
-	given[poi.id] = given.get(poi.id, 0) + 1
-	quests.append(q)
-	subtitle.say(q.giver, q.line, Pal.MOSS, true)
-	_banner("NOUVELLE QUÊTE", q.title)
+	quest_seq += 1
+	q.id = "%s#%d" % [poi.id, quest_seq]
+	var accept := func():
+		given[poi.id] = given.get(poi.id, 0) + 1
+		quests.append(q)
+		tracked = q.id
+		_banner("MISSION SUIVIE", q.title)
+	sfx.play("quest_start")
+	_card("MISSION · %s" % q.giver.to_upper(), q.title, "« %s »" % q.line,
+		"Objectif : %s\nRécompense : %d ferraille, %d braise" % [q.goal, q.reward.ferraille, q.reward.braise],
+		[["ACCEPTER", accept], ["PLUS TARD", func(): pass]], Pal.MOSS)
+
+
+## Ce qu'il faut faire maintenant, en une phrase.
+func _quest_step(q: Dictionary) -> String:
+	match q.type:
+		"fetch":
+			var have: int = inv.get(q.item, 0)
+			if have >= q.n:
+				return "Rapporte les %s à %s" % [Quests.ITEMS[q.item].name, q.giver]
+			return "Fouille une %s : %d/%d %s" % [POI_NAMES[Quests.ITEMS[q.item].from].to_lower(), have, q.n, Quests.ITEMS[q.item].name]
+		"clear":
+			return "Approche du nid : ta Braiseuse le vise toute seule"
+		"deliver":
+			return "Livre le colis avant la fin : %d s" % int(q.time)
+		"race":
+			if in_car == null:
+				return "Monte dans un véhicule ! Reste %d s" % int(q.time)
+			return "Point de passage %d/%d · %d s" % [q.idx + 1, q.points.size(), int(q.time)]
+		"rescue":
+			return "Trouve le survivant perdu" if follower == null else "Ramène-le à %s" % q.giver
+		"hunt":
+			return "Abats des Calcinés : %d/%d" % [q.count, q.n]
+	return q.goal
+
+
+func _giver_ready(id: String) -> bool:
+	return _quest_from(id) == null and given.get(id, 0) < 3 and quests.size() < 3
+
+
+func _tracked_quest():
+	for q in quests:
+		if q.get("id", "") == tracked:
+			return q
+	return null
+
+
+## L'objectif affiché en grand : la mission suivie, sinon l'histoire.
+func _objective() -> Dictionary:
+	if flags.get("horde", false) and _horde_left() > 0:
+		return {"kind": "COMBAT", "title": "Repousse l'attaque !", "text": "Encore %d ennemis. Ne t'arrête jamais de bouger." % _horde_left(), "target": null, "color": Color("ff7a5a")}
+	var q = _tracked_quest()
+	if q != null:
+		return {"kind": "MISSION", "title": q.title, "text": _quest_step(q), "target": _quest_target(q), "color": Color("7fe8cf")}
+	if main_step < MAIN.size() - 1:
+		return {"kind": "HISTOIRE · CHAPITRE 1", "title": MAIN_TITLES[main_step], "text": MAIN[main_step].goal, "target": _main_target(), "color": Color("ffd35a")}
+	return {"kind": "LIBRE", "title": "Grisaille t'appartient", "text": "Cherche les « ! » : des survivants ont besoin d'aide", "target": null, "color": Color("ffd35a")}
 
 
 func _quest_target(q: Dictionary):
@@ -1010,16 +1141,22 @@ func _complete(q: Dictionary) -> void:
 	quests.erase(q)
 	for k in q.reward:
 		inv[k] = inv.get(k, 0) + q.reward[k]
-	_banner("QUÊTE ACCOMPLIE", "%s · +%d ferraille, +%d braise" % [q.title, q.reward.ferraille, q.reward.braise])
-	subtitle.say(q.giver, ["Merci. Vraiment.", "Tu es quelqu'un de bien. Ça se fait rare.", "Reviens nous voir, on aura peut-être autre chose."][randi() % 3], Pal.MOSS)
+	if tracked == q.get("id", ""):
+		tracked = quests[0].id if not quests.is_empty() else "main"
 	_save()
+	var thanks: String = ["Merci. Vraiment.", "Tu es quelqu'un de bien. Ça se fait rare.", "Reviens nous voir, on aura peut-être autre chose."][randi() % 3]
+	_burst(player, Pal.MOSS, 30)
+	sfx.play("quest_done")
+	_card("MISSION RÉUSSIE", q.title, "%s : « %s »" % [q.giver, thanks], "+%d ferraille · +%d braise" % [q.reward.ferraille, q.reward.braise], [["CONTINUER", func(): pass]], Pal.MOSS)
 
 
 func _fail(q: Dictionary, line: String) -> void:
 	quests.erase(q)
+	if tracked == q.get("id", ""):
+		tracked = quests[0].id if not quests.is_empty() else "main"
 	given[q.from] = maxi(0, given.get(q.from, 1) - 1)
-	_banner("QUÊTE ÉCHOUÉE", q.title)
-	subtitle.say(q.giver, line, Pal.MOSS)
+	sfx.play("quest_fail")
+	_card("MISSION ÉCHOUÉE", q.title, "%s : « %s »" % [q.giver, line], "Tu peux la redemander au même endroit.", [["CONTINUER", func(): pass]], Color("ff7a5a"))
 
 
 func _loot(poi: Dictionary) -> void:
@@ -1031,6 +1168,7 @@ func _loot(poi: Dictionary) -> void:
 		inv[k] = inv.get(k, 0) + n
 		parts.append("+%d %s" % [n, INV_NAMES[k]])
 	_banner(POI_NAMES[poi.kind].to_upper(), " · ".join(parts))
+	sfx.play("pickup")
 	if poi.kind == "relais":
 		subtitle.say("Radio", "...kssh... ici Station Aube... si vous m'entendez... gardez vos feux allumés...", Pal.MOSS)
 	if poi.kind == "planque":
@@ -1070,8 +1208,8 @@ func _check_story() -> void:
 				subtitle.say("Nour", "Par ici ! Ils sont dans les couloirs, ils arrivent !", Pal.MOSS, true)
 				for i in 11:
 					var a := i * TAU / 11.0
-					_spawn_foe(player + Vector2(cos(a), sin(a)) * randf_range(500, 700), i % 4 == 0)
-			elif flags.get("horde", false) and flags.get("horde_left", 0) <= 0 and not flags.get("choice1", false):
+					_spawn_foe(player + Vector2(cos(a), sin(a)) * randf_range(500, 700), i % 4 == 0).horde = true
+			elif flags.get("horde", false) and _horde_left() == 0 and not flags.get("choice1", false):
 				flags.choice1 = true
 				flags.horde = false
 				var save_nour := func():
@@ -1114,10 +1252,10 @@ func _check_story() -> void:
 					flags.horde = true
 					flags.horde_left = 6
 					for i in 6:
-						_spawn_foe(player + Vector2(randf_range(-500, 500), randf_range(-500, -250)), false, "milice")
+						_spawn_foe(player + Vector2(randf_range(-500, 500), randf_range(-500, -250)), false, "milice").horde = true
 				_choice("Le capitaine Varek exige un tribut pour te laisser passer vers l'est : 30 ferraille. Ses hommes ont déjà le doigt sur la détente.",
 					"Payer", pay, "Refuser et se battre", fight)
-			elif flags.get("war", false) and flags.get("horde_left", 0) <= 0:
+			elif flags.get("war", false) and _horde_left() == 0:
 				flags.war = false
 				flags.horde = false
 				inv.ferraille += 25
@@ -1132,31 +1270,48 @@ func _end_chapter() -> void:
 
 
 func _choice(text: String, a_label: String, a_cb: Callable, b_label: String, b_cb: Callable) -> void:
+	_card("UN CHOIX", "", text, "", [[a_label, a_cb], [b_label, b_cb]])
+
+
+## Une carte au centre de l'écran qui met le jeu en pause : début de mission, réussite, choix.
+func _card(kicker: String, title: String, body: String, foot: String, buttons: Array, kicker_color := Pal.EMBER_HOT) -> void:
 	paused = true
+	joy_id = -1
+	joy_vec = Vector2.ZERO
+	journal.visible = false
 	for ch in choice_box.get_children():
 		ch.queue_free()
 	var vp := get_viewport_rect().size
-	choice_box.position = Vector2(40, vp.y * 0.28)
-	choice_box.size = Vector2(vp.x - 80, 0)
-	choice_box.custom_minimum_size = Vector2(vp.x - 80, 0)
+	choice_box.custom_minimum_size = Vector2(vp.x - 60, 0)
+	choice_box.size = Vector2(vp.x - 60, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 18)
+	box.add_theme_constant_override("separation", 16)
 	choice_box.add_child(box)
-	box.add_child(UI.label("UN CHOIX", 26, Pal.EMBER_HOT))
-	box.add_child(UI.label(text, 28))
-	for pair in [[a_label, a_cb], [b_label, b_cb]]:
+	box.add_child(UI.label(kicker, 24, kicker_color))
+	if title != "":
+		box.add_child(UI.label(title, 38, Color("fff3dc")))
+	if body != "":
+		box.add_child(UI.label(body, 27, Color(1, 1, 1, 0.9)))
+	if foot != "":
+		box.add_child(UI.label(foot, 24, Color("ffd35a")))
+	for pair in buttons:
 		var cb: Callable = pair[1]
 		box.add_child(UI.button(pair[0], func():
+			sfx.play("click")
 			choice_box.visible = false
 			paused = false
 			cb.call()
 		, 30))
 	choice_box.visible = true
+	await get_tree().process_frame
+	choice_box.position = Vector2(30, (vp.y - choice_box.size.y) * 0.45)
 	if GS.autoplay:
 		get_tree().create_timer(1.5).timeout.connect(func():
-			choice_box.visible = false
-			paused = false
-			a_cb.call())
+			if choice_box.visible:
+				choice_box.visible = false
+				paused = false
+				var first: Callable = buttons[0][1]
+				first.call())
 
 
 func _banner(title: String, sub: String) -> void:
@@ -1170,7 +1325,7 @@ func _save() -> void:
 	if f == null:
 		return
 	f.store_var({"v": 1, "seed": seed, "player": player, "hp": hp, "inv": inv, "gun": gun_lv, "looted": looted, "cleared": cleared,
-		"quests": quests, "given": given, "main": main_step, "flags": flags, "clock": clock, "kills": kills, "intro": intro_done})
+		"quests": quests, "given": given, "main": main_step, "flags": flags, "clock": clock, "kills": kills, "intro": intro_done, "tracked": tracked, "seq": quest_seq})
 
 
 func _load() -> void:
@@ -1196,6 +1351,12 @@ func _load() -> void:
 	clock = d.clock
 	kills = d.kills
 	intro_done = d.intro
+	tracked = d.get("tracked", "main")
+	quest_seq = d.get("seq", 100)
+	for q in quests:
+		if not q.has("id"):
+			quest_seq += 1
+			q.id = "%s#%d" % [q.from, quest_seq]
 	flags.horde = false
 	flags.war = false
 	if main_step == 2:
@@ -1238,9 +1399,6 @@ func _draw_ents() -> void:
 				var cp: Vector2 = q.points[i]
 				if view.has_point(cp):
 					ents.draw_arc(cp, 90, 0, TAU, 40, Color(Pal.MOSS, 0.9 if i == q.idx else 0.3), 8)
-	var mt = _main_target()
-	if mt != null and view.has_point(mt):
-		ents.draw_arc(mt, 120 + sin(t * 3) * 10, 0, TAU, 48, Color("ffd35a", 0.8), 7)
 	for id in nests:
 		var ne: Dictionary = nests[id]
 		if view.has_point(ne.p):
@@ -1282,6 +1440,33 @@ func _draw_ents() -> void:
 		ents.draw_circle(p.p, 4.0 * p.life + 1.0, Color(p.c, p.life))
 
 
+func _draw_marks() -> void:
+	var view := _view()
+	var ob := _objective()
+	if ob.target != null:
+		var tg: Vector2 = ob.target
+		var col: Color = ob.color
+		if view.has_point(tg):
+			marks.draw_circle(tg, 110, Color(col, 0.15))
+			marks.draw_arc(tg, 110 + sin(t * 3) * 10, 0, TAU, 48, Color(col, 0.9), 8)
+		var d := player.distance_to(tg)
+		if d > 260:
+			# Flèche de guidage autour du joueur.
+			var dir := (tg - player).normalized()
+			var base := player + dir * (130.0 + sin(t * 5) * 8)
+			marks.draw_colored_polygon(PackedVector2Array([base + dir * 46, base + dir.orthogonal() * 26, base - dir * 6, base - dir.orthogonal() * 26]), Color(0, 0, 0, 0.35))
+			marks.draw_colored_polygon(PackedVector2Array([base + dir * 40, base + dir.orthogonal() * 22, base, base - dir.orthogonal() * 22]), col)
+	# Les « ! » des survivants qui ont une mission pour toi.
+	for k in chunks:
+		for poi in chunks[k].pois:
+			if poi.kind in GIVER_KINDS and view.has_point(poi.p) and _giver_ready(poi.id):
+				var mp: Vector2 = poi.p + Vector2(0, -150 + sin(t * 3) * 10)
+				marks.draw_circle(mp + Vector2(4, 6), 34, Color(0, 0, 0, 0.3))
+				marks.draw_circle(mp, 34, Color("ffd35a"))
+				marks.draw_circle(mp, 34, Color("fff3dc"), false, 4.0)
+				marks.draw_string(ThemeDB.fallback_font, mp + Vector2(-34, 16), "!", HORIZONTAL_ALIGNMENT_CENTER, 68, 46, Color("3a2208"))
+
+
 func _draw_glow() -> void:
 	var n := night_amount()
 	var view := _view()
@@ -1307,6 +1492,10 @@ func _draw_glow() -> void:
 		var ne: Dictionary = nests[id]
 		if view.has_point(ne.p):
 			glow.draw_texture_rect(glow_tex, Rect2(ne.p - Vector2(200, 200), Vector2(400, 400)), false, Color(1, 0.35, 0.1, 0.35 + 0.4 * n))
+	var obj := _objective()
+	if obj.target != null and view.has_point(obj.target):
+		var bc: Color = obj.color
+		glow.draw_texture_rect(glow_tex, Rect2(obj.target - Vector2(220, 220), Vector2(440, 440)), false, Color(bc, 0.35 + 0.15 * sin(t * 3)))
 	# Braise, la renarde, brille toujours un peu.
 	if in_car == null:
 		glow.draw_texture_rect(glow_tex, Rect2(fox - Vector2(70, 70), Vector2(140, 140)), false, Color(Pal.EMBER_HOT, 0.25 + 0.3 * n))
@@ -1323,61 +1512,51 @@ func _main_target():
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	var sz := hud.size
-	var dark := Color(0.06, 0.07, 0.09, 0.55)
+	var dark := Color(0.05, 0.06, 0.08, 0.62)
 	if joy_id != -1:
 		hud.draw_circle(joy_origin, 90, Color(1, 1, 1, 0.08))
 		hud.draw_arc(joy_origin, 90, 0, TAU, 40, Color(1, 1, 1, 0.35), 3)
 		hud.draw_circle(joy_origin + joy_vec * 90, 34, Color(1, 1, 1, 0.4))
-	# Haut gauche : quartier, heure, vie, ressources.
-	hud.draw_rect(Rect2(16, 16, 440, 150), dark)
+	# Bandeau du haut, compact : vie, heure, ferraille.
 	var hours := int(clock * 24.0)
 	var mins := int(fmod(clock * 24.0 * 60.0, 60.0))
-	var is_night := night_amount() > 0.5
-	hud.draw_string(font, Vector2(32, 54), district.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 300, 24, Color("fff3dc"))
-	hud.draw_string(font, Vector2(350, 54), "%02d:%02d" % [hours, mins], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("9fb8ff") if is_night else Color("ffd35a"))
-	hud.draw_rect(Rect2(32, 70, 300, 14), Color(0, 0, 0, 0.5))
-	hud.draw_rect(Rect2(32, 70, 3.0 * maxf(hp, 0.0), 14), Color("ff6a4a").lerp(Color("6fe0a0"), hp / 100.0))
+	hud.draw_rect(Rect2(16, 16, sz.x - 260, 44), dark)
+	hud.draw_rect(Rect2(28, 30, 170, 16), Color(0, 0, 0, 0.5))
+	hud.draw_rect(Rect2(28, 30, 1.7 * maxf(hp, 0.0), 16), Color("ff6a4a").lerp(Color("6fe0a0"), hp / 100.0))
+	hud.draw_string(font, Vector2(214, 47), "%02d:%02d" % [hours, mins], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("9fb8ff") if night_amount() > 0.5 else Color("ffd35a"))
+	hud.draw_string(font, Vector2(300, 47), "⚙ %d" % inv.ferraille, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 570, 22, Color("fff3dc"))
+	# L'objectif : une seule chose à faire, écrite en grand.
+	var ob := _objective()
+	var col: Color = ob.color
+	var card := Rect2(16, 70, sz.x - 260, 150)
+	hud.draw_rect(card, dark)
+	hud.draw_rect(Rect2(card.position, Vector2(6, card.size.y)), col)
+	hud.draw_string(font, card.position + Vector2(22, 30), ob.kind, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 30, 18, Color(col, 0.85))
+	hud.draw_string(font, card.position + Vector2(22, 64), ob.title, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 30, 28, Color("fff3dc"))
+	hud.draw_multiline_string(font, card.position + Vector2(22, 94), ob.text, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 120, 20, 2, Color(1, 1, 1, 0.85))
+	if ob.target != null:
+		var to: Vector2 = ob.target - player
+		var ac := card.position + Vector2(card.size.x - 52, 100)
+		var dir := to.normalized()
+		hud.draw_circle(ac, 30, Color(col, 0.18))
+		hud.draw_colored_polygon(PackedVector2Array([ac + dir * 24, ac + dir.rotated(2.4) * 18, ac + dir.rotated(-2.4) * 18]), col)
+		hud.draw_string(font, card.position + Vector2(card.size.x - 100, 34), "%d m" % int(to.length() / 20.0), HORIZONTAL_ALIGNMENT_CENTER, 96, 20, col)
+	_draw_minimap(Vector2(sz.x - 118, 122), 100.0)
+	journal_btn.text = "MISSIONS (%d)" % quests.size() if not quests.is_empty() else "MISSIONS"
+	if district_t > 0.0:
+		var da := clampf(district_t, 0.0, 1.0)
+		hud.draw_string(font, Vector2(0, 262), "— %s —" % district.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 230, 22, Color(1, 0.95, 0.85, da))
 	if in_car != null:
 		var car_hp: float = clampf(in_car.hp / CARS[in_car.kind].hp, 0.0, 1.0)
-		hud.draw_rect(Rect2(32, 90, 300 * car_hp, 8), Color("ffd35a"))
-	hud.draw_string(font, Vector2(32, 130), "ferraille %d · braise %d · vivres %d" % [inv.ferraille, inv.braise, inv.vivres], HORIZONTAL_ALIGNMENT_LEFT, 410, 20, Color("fff3dc"))
-	var extra: Array = []
-	for k in ["medicaments", "carburant", "conserves"]:
-		if inv[k] > 0:
-			extra.append("%s %d" % [INV_NAMES[k], inv[k]])
-	hud.draw_string(font, Vector2(32, 154), " · ".join(extra), HORIZONTAL_ALIGNMENT_LEFT, 410, 18, Color("bfe8dc"))
-	# Objectifs.
-	var y := 205.0
-	var mt = _main_target()
-	if main_step < MAIN.size():
-		var g: String = MAIN[main_step].goal
-		if mt != null:
-			g += "  (%d m)" % int(player.distance_to(mt) / 20.0)
-		hud.draw_rect(Rect2(16, y - 26, sz.x - 250, 38), dark)
-		hud.draw_string(font, Vector2(28, y), "★ " + g, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 270, 19, Color("ffd35a"))
-		y += 42
-	for q in quests:
-		var g2: String = q.goal
-		if q.has("time"):
-			g2 += "  ⏱ %d s" % int(q.time)
-		if q.type == "hunt":
-			g2 += "  (%d/%d)" % [q.count, q.n]
-		if q.type == "race":
-			g2 += "  (%d/%d)" % [q.idx, q.points.size()]
-		if q.type == "fetch":
-			g2 += "  (%d/%d)" % [mini(inv.get(q.item, 0), q.n), q.n]
-		hud.draw_rect(Rect2(16, y - 26, sz.x - 250, 36), dark)
-		hud.draw_string(font, Vector2(28, y), "◆ " + g2, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 270, 18, Color("7fe8cf"))
-		y += 40
-	_draw_minimap(Vector2(sz.x - 118, 122), 100.0)
-	if in_car != null:
-		hud.draw_string(font, Vector2(30, sz.y - 60), "%s · %d km/h" % [CARS[in_car.kind].name.to_upper(), int(absf(in_car.v) / 6.0)], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd35a"))
-	# Bannière centrale.
+		hud.draw_string(font, Vector2(30, sz.y - 70), "%d km/h" % int(absf(in_car.v) / 6.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("ffd35a"))
+		hud.draw_rect(Rect2(30, sz.y - 56, 160, 10), Color(0, 0, 0, 0.5))
+		hud.draw_rect(Rect2(30, sz.y - 56, 160 * car_hp, 10), Color("ffd35a"))
+	# Bannière centrale (rare : changement important).
 	if banner.t > 0.0:
 		var a := clampf(banner.t, 0.0, 1.0) * clampf((3.5 - banner.t) * 4.0, 0.0, 1.0)
 		var by := sz.y * 0.42
 		hud.draw_rect(Rect2(0, by - 56, sz.x, 104), Color(0.05, 0.06, 0.08, 0.6 * a))
-		hud.draw_string(font, Vector2(0, by), banner.title, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 38, Color(1, 0.86, 0.5, a))
+		hud.draw_string(font, Vector2(0, by), banner.title, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 36, Color(1, 0.86, 0.5, a))
 		hud.draw_string(font, Vector2(20, by + 32), banner.sub, HORIZONTAL_ALIGNMENT_CENTER, sz.x - 40, 20, Color(1, 1, 1, 0.85 * a))
 	if hurt_t > 0:
 		hud.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.8, 0.1, 0.05, hurt_t * 0.4), false, 30.0)
@@ -1411,34 +1590,39 @@ func _draw_minimap(mc: Vector2, mr: float) -> void:
 			if rel.length() > mr - 6:
 				continue
 			var id := "foyer" if kind == "foyer" else "%d_%d" % [b.x, b.y]
-			var col := Color("ffd35a")
 			if kind in GIVER_KINDS:
-				col = Color("4fd1b5") if _quest_from(id) == null else Color(0.4, 0.6, 0.55)
-			elif kind == "nid":
-				col = Color("ff4a2a") if not cleared.has(id) else Color(0.3, 0.3, 0.3)
+				if _giver_ready(id):
+					hud.draw_circle(mc + rel, 9, Color("ffd35a"))
+					hud.draw_string(ThemeDB.fallback_font, mc + rel + Vector2(-4, 7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("2a1a0a"))
+				continue
+			var col := Color("ffb45a")
+			if kind == "nid":
+				if cleared.has(id):
+					continue
+				col = Color("ff4a2a")
 			elif LOOT.has(kind):
-				col = Color("ffb45a") if not looted.has(id) else Color(0.5, 0.5, 0.5)
+				if looted.has(id):
+					continue
 			elif kind == "foyer":
 				col = Color("ff9a3c")
-			hud.draw_circle(mc + rel, 7, Color(0, 0, 0, 0.5))
-			hud.draw_circle(mc + rel, 5, col)
+			else:
+				continue
+			hud.draw_circle(mc + rel, 6, Color(0, 0, 0, 0.5))
+			hud.draw_circle(mc + rel, 4, col)
 	# Cibles : à l'intérieur, ou flèche au bord.
 	var targets: Array = []
-	var mt = _main_target()
-	if mt != null:
-		targets.append([mt, Color("ffd35a")])
-	for q in quests:
-		var qt = _quest_target(q)
-		if qt != null:
-			targets.append([qt, Color("7fe8cf")])
+	var ob := _objective()
+	if ob.target != null:
+		targets.append([ob.target, ob.color])
 	for tg in targets:
 		var rel: Vector2 = (tg[0] - player) * sc
 		if rel.length() > mr - 10:
 			var dir := rel.normalized()
 			var tip := mc + dir * (mr + 2)
-			hud.draw_colored_polygon(PackedVector2Array([tip + dir * 12, tip + dir.orthogonal() * 9, tip - dir.orthogonal() * 9]), tg[1])
+			hud.draw_colored_polygon(PackedVector2Array([tip + dir * 16, tip + dir.orthogonal() * 12, tip - dir.orthogonal() * 12]), tg[1])
 		else:
-			hud.draw_arc(mc + rel, 9 + sin(t * 5) * 2, 0, TAU, 16, tg[1], 3)
+			hud.draw_circle(mc + rel, 8, tg[1])
+			hud.draw_arc(mc + rel, 12 + sin(t * 5) * 3, 0, TAU, 16, tg[1], 3)
 	for f in foes:
 		var rel2: Vector2 = (f.p - player) * sc
 		if rel2.length() < mr - 4:
@@ -1446,3 +1630,66 @@ func _draw_minimap(mc: Vector2, mr: float) -> void:
 	var dir2: Vector2 = Vector2.RIGHT.rotated(in_car.a) if in_car != null else facing
 	hud.draw_colored_polygon(PackedVector2Array([mc + dir2 * 11, mc + dir2.rotated(2.5) * 8, mc + dir2.rotated(-2.5) * 8]), Color.WHITE)
 	hud.draw_arc(mc, mr + 5, 0, TAU, 48, Color(1, 1, 1, 0.5), 2)
+
+
+# ---------------------------------------------------------------- journal des missions
+
+func _toggle_journal() -> void:
+	sfx.play("click")
+	if paused and not journal.visible:
+		return
+	if journal.visible:
+		journal.visible = false
+		paused = false
+		return
+	_fill_journal()
+	paused = true
+	journal.visible = true
+
+
+func _fill_journal() -> void:
+	for ch in journal.get_children():
+		ch.queue_free()
+	var vp := get_viewport_rect().size
+	journal.position = Vector2(24, 90)
+	journal.custom_minimum_size = Vector2(vp.x - 48, 0)
+	journal.size = Vector2(vp.x - 48, 0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	journal.add_child(box)
+	box.add_child(UI.label("JOURNAL", 34, Pal.EMBER_HOT))
+	box.add_child(UI.label("Touche une mission pour la suivre.", 22, Color(1, 1, 1, 0.6)))
+	if main_step < MAIN.size() - 1:
+		var mb := UI.button(("▶ " if tracked == "main" else "") + "★ " + MAIN_TITLES[main_step], func():
+			tracked = "main"
+			_toggle_journal(), 24)
+		mb.add_theme_color_override("font_color", Color("ffd35a"))
+		box.add_child(mb)
+		box.add_child(UI.label(MAIN[main_step].goal, 21, Color(1, 1, 1, 0.75)))
+	for q in quests:
+		var qid: String = q.id
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var b := UI.button(("▶ " if tracked == qid else "") + "◆ " + q.title, func():
+			tracked = qid
+			_toggle_journal(), 24)
+		b.add_theme_color_override("font_color", Color("7fe8cf"))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+		var x := UI.button("✕", func():
+			quests.erase(q)
+			if tracked == qid:
+				tracked = "main"
+			_fill_journal(), 24)
+		x.custom_minimum_size = Vector2(80, 84)
+		row.add_child(x)
+		box.add_child(row)
+		box.add_child(UI.label("%s · donnée par %s" % [_quest_step(q), q.giver], 21, Color(1, 1, 1, 0.75)))
+	if quests.is_empty():
+		box.add_child(UI.label("Aucune mission secondaire. Cherche les « ! » jaunes sur la carte : ce sont des survivants qui ont besoin d'aide.", 22, Color(1, 1, 1, 0.75)))
+	var parts: Array = []
+	for k in INV_NAMES:
+		parts.append("%s %d" % [INV_NAMES[k], inv[k]])
+	box.add_child(UI.label("Sac : " + " · ".join(parts), 21, Color("bfe8dc")))
+	box.add_child(UI.label("Braiseuse niveau %d · Calcinés abattus : %d" % [gun_lv, kills], 21, Color("bfe8dc")))
+	box.add_child(UI.button("FERMER", _toggle_journal, 26))
