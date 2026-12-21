@@ -13,10 +13,11 @@ const Campaign = preload("res://scripts/campaign.gd")
 const W := 720.0
 const LANE_X := [150.0, 360.0, 570.0]
 const LANE_W := 196.0
-const PLAYER_Y := 1035.0
-const PALISADE_Y := 960.0
-const FOYER_Y := 1185.0
-const TURRET_Y := 1110.0
+# Positions verticales calées sur le bas de l'écran (tous formats de téléphone).
+var PLAYER_Y := 1035.0
+var PALISADE_Y := 960.0
+var FOYER_Y := 1185.0
+var TURRET_Y := 1110.0
 
 var H := 1280.0
 var player_x := 360.0
@@ -51,6 +52,9 @@ var combo_t := 0.0
 var enemy_mult := 1.0
 var gate_bonus := 0
 var boss := {}
+var uid_counter := 0
+var turret_off := [0.0, 0.0, 0.0]
+var spits: Array = []
 var boss_spawn_t := 0.0
 
 var glow_tex: Texture2D
@@ -67,6 +71,10 @@ func setup(mods: Dictionary) -> void:
 
 func _ready() -> void:
 	H = get_viewport_rect().size.y
+	FOYER_Y = H - 95.0
+	TURRET_Y = H - 170.0
+	PLAYER_Y = H - 245.0
+	PALISADE_Y = H - 320.0
 	glow_tex = Pal.radial(128, Color(1, 1, 1, 1), 0.25)
 	big_glow = Pal.radial(512, Color(1, 1, 1, 1), 0.15)
 	shots = 1 + (1 if GS.has_relic("salve") else 0)
@@ -108,16 +116,22 @@ func _plan_waves() -> void:
 	var gentle := 0.75 if GS.story_mode else 1.0
 	var total := int((14 + 7 * n) * enemy_mult * gentle)
 	if GS.is_campaign():
-		total = int((10 + 5 * n) * enemy_mult * gentle)
+		total = int((14 + 6 * n) * enemy_mult * gentle)
 	var duration := 55.0 + 6.0 * n
 	var t := 3.0
 	for i in total:
 		var kind := "rodeur"
 		var r := randf()
-		if n >= 2 and r < 0.22:
+		if n >= 2 and r < 0.18:
 			kind = "coureur"
-		elif n >= 3 and r < 0.30:
+		elif n >= 3 and r < 0.26:
 			kind = "carcasse"
+		elif n >= 3 and r < 0.34:
+			kind = "souffle"
+		elif n >= 4 and r < 0.42:
+			kind = "rampant"
+		elif n >= 5 and r < 0.50:
+			kind = "cracheur"
 		spawn_plan.append({"t": t, "kind": kind, "lane": randi() % 3})
 		t += duration / total * randf_range(0.5, 1.5)
 	# Une ruée : tout un couloir d'un coup, vers le milieu de la nuit.
@@ -130,13 +144,20 @@ func _plan_waves() -> void:
 
 
 func _spawn(kind: String, lane: int) -> void:
-	var hp_scale := 1.0 + 0.18 * (GS.night - 1)
-	var e := {"kind": kind, "lane": lane, "x": LANE_X[lane] + randf_range(-55, 55), "y": -40.0, "hit": 0.0, "ph": randf() * TAU, "atk": 0.0}
+	var hp_scale := 1.0 + 0.22 * (GS.night - 1)
+	uid_counter += 1
+	var e := {"uid": uid_counter, "kind": kind, "lane": lane, "x": LANE_X[lane] + randf_range(-55, 55), "y": -40.0, "hit": 0.0, "ph": randf() * TAU, "atk": 0.0}
 	match kind:
 		"rodeur":
 			e.hp = 3.0 * hp_scale; e.speed = 62.0; e.r = 24.0; e.dmg = 8.0
 		"coureur":
 			e.hp = 2.0 * hp_scale; e.speed = 125.0; e.r = 19.0; e.dmg = 6.0
+		"souffle":
+			e.hp = 4.0 * hp_scale; e.speed = 55.0; e.r = 26.0; e.dmg = 5.0
+		"rampant":
+			e.hp = 3.0 * hp_scale; e.speed = 80.0; e.r = 20.0; e.dmg = 10.0
+		"cracheur":
+			e.hp = 6.0 * hp_scale; e.speed = 45.0; e.r = 28.0; e.dmg = 6.0
 		"carcasse":
 			e.hp = 16.0 * hp_scale; e.speed = 34.0; e.r = 44.0; e.dmg = 22.0
 			if voice_cd <= 0.0:
@@ -188,8 +209,8 @@ func _spawn_gate() -> void:
 	var kind: String = kinds[randi() % kinds.size()]
 	var g := {"kind": kind, "lane": lane, "y": -60.0, "hits": 0}
 	match kind:
-		"TIRS": g.value = float(randi_range(-2, 1) + gate_bonus); g.step = 0.25
-		"CADENCE": g.value = float(randi_range(-25, 20) + gate_bonus * 10); g.step = 4.0
+		"TIRS": g.value = float(randi_range(-3, 1) + gate_bonus); g.step = 0.2
+		"CADENCE": g.value = float(randi_range(-35, 15) + gate_bonus * 10); g.step = 3.0
 		"TOURELLES": g.value = float(randi_range(0, 1) + gate_bonus); g.step = 0.15
 		"PERCE": g.value = 1.0 + gate_bonus; g.step = 0.0
 		"FEU": g.value = float(randi_range(5, 15) + gate_bonus * 5); g.step = 2.0
@@ -277,6 +298,7 @@ func _process(delta: float) -> void:
 	_update_bullets(delta)
 	_update_enemies(delta)
 	_update_gates(delta)
+	_update_spits(delta)
 	_update_fx(delta)
 
 	shake = maxf(0.0, shake - delta * 30.0)
@@ -309,15 +331,23 @@ func _autopilot() -> void:
 func _update_fire(delta: float) -> void:
 	fire_t -= delta
 	if fire_t <= 0.0:
-		fire_t = 0.32 / cadence
-		var spread := 22.0
+		var w: Dictionary = GS.WEAPONS[GS.weapon]
+		var lvl: int = GS.weapons.get(GS.weapon, 1)
+		fire_t = w.interval / cadence
+		var spread: float = w.spread
+		var flame: bool = GS.weapon == "flammes"
 		for i in shots:
 			var off := (i - (shots - 1) / 2.0) * spread
-			bullets.append({"p": Vector2(player_x + off, PLAYER_Y - 30), "v": Vector2(off * 0.6, -1100.0), "pierce": pierce, "turret": false})
-	var mecano := 1.4 if GS.has_relic("mecano") else 1.0
+			var v := Vector2(off * 0.6, -w.speed)
+			if flame:
+				v = v.rotated(randf_range(-0.18, 0.18))
+			bullets.append({"p": Vector2(player_x + off, PLAYER_Y - 30), "v": v, "pierce": pierce + w.pierce, "turret": false,
+				"dmg": w.dmg * (1.0 + 0.25 * (lvl - 1)), "life": w.life, "flame": flame, "hitset": {}})
+	var mecano := (1.4 if GS.has_relic("mecano") else 1.0) * (1.0 + 0.2 * GS.guards())
 	for lane in 3:
 		var lvl: int = GS.turrets[lane] + turret_boost
-		if lvl <= 0:
+		turret_off[lane] = maxf(0.0, turret_off[lane] - delta)
+		if lvl <= 0 or turret_off[lane] > 0:
 			continue
 		turret_t[lane] -= delta
 		if turret_t[lane] <= 0.0:
@@ -332,24 +362,28 @@ func _update_fire(delta: float) -> void:
 			if best_y > 0:
 				var from := Vector2(LANE_X[lane], TURRET_Y - 20)
 				var dir := (Vector2(tx, best_y) - from).normalized()
-				bullets.append({"p": from, "v": dir * 900.0, "pierce": 0, "turret": true})
+				bullets.append({"p": from, "v": dir * 900.0, "pierce": 0, "turret": true, "dmg": 1.0, "life": 2.0, "flame": false, "hitset": {}})
 
 
 func _update_bullets(delta: float) -> void:
 	for b in bullets:
 		b.p += b.v * delta
+		b.life -= delta
+		if b.life <= 0:
+			b.dead = true
+			continue
 		for e in enemies:
-			if e.hp <= 0:
+			if e.hp <= 0 or b.hitset.has(e.uid):
 				continue
-			if b.p.distance_to(Vector2(e.x, e.y)) < e.r + 6:
-				e.hp -= 1.0
+			if b.p.distance_to(Vector2(e.x, e.y)) < e.r + (18.0 if b.flame else 6.0):
+				b.hitset[e.uid] = true
+				e.hp -= b.dmg
 				e.hit = 0.12
 				_burst(b.p, Pal.EMBER, 3)
 				if e.hp <= 0:
 					_kill(e)
 				if b.pierce > 0:
 					b.pierce -= 1
-					b.p.y -= e.r * 2
 				else:
 					b.dead = true
 				break
@@ -405,7 +439,17 @@ func _update_enemies(delta: float) -> void:
 		e.hit = maxf(0.0, e.hit - delta)
 		e.ph += delta * (e.speed / 18.0)
 		var lane: int = e.lane
-		if palisade_hp[lane] > 0 and e.y >= PALISADE_Y - e.r:
+		if e.kind == "souffle" and e.y > 300:
+			# Son souffle glacé éteint la tourelle de son couloir.
+			turret_off[lane] = 0.5
+		if e.kind == "cracheur" and e.y >= 520:
+			e.y = 520
+			e.atk -= delta
+			if e.atk <= 0:
+				e.atk = 2.6
+				spits.append({"p": Vector2(e.x, e.y + 20), "lane": lane})
+			continue
+		if palisade_hp[lane] > 0 and e.y >= PALISADE_Y - e.r and e.kind != "rampant":
 			e.y = PALISADE_Y - e.r
 			e.atk -= delta
 			if e.atk <= 0:
@@ -438,6 +482,26 @@ func _update_gates(delta: float) -> void:
 				_apply_gate(g)
 				g.taken = true
 	gates = gates.filter(func(g): return not g.get("taken", false) and g.y < H + 60)
+
+
+func _update_spits(delta: float) -> void:
+	for sp in spits:
+		sp.p.y += 420 * delta
+		var lane: int = sp.lane
+		if palisade_hp[lane] > 0 and sp.p.y >= PALISADE_Y:
+			palisade_hp[lane] -= 8
+			sp.dead = true
+			_burst(sp.p, Pal.BLOOD_EMBER, 10)
+		elif sp.p.y >= FOYER_Y - 30:
+			GS.foyer_hp = maxf(0.0, GS.foyer_hp - 5)
+			sp.dead = true
+			shake = 8.0
+			_burst(sp.p, Pal.BLOOD_EMBER, 14)
+		elif absf(sp.p.x - player_x) < 30 and absf(sp.p.y - PLAYER_Y) < 30:
+			# Le Veilleur peut intercepter les crachats avec son corps.
+			sp.dead = true
+			_burst(sp.p, Pal.BONE, 10)
+	spits = spits.filter(func(sp): return not sp.get("dead", false))
 
 
 func _update_fx(delta: float) -> void:
@@ -526,14 +590,23 @@ func _draw() -> void:
 		var lvl: int = GS.turrets[lane] + turret_boost
 		if lvl > 0:
 			_draw_turret(Vector2(LANE_X[lane], TURRET_Y), lvl)
+			if turret_off[lane] > 0:
+				draw_circle(Vector2(LANE_X[lane], TURRET_Y - 12), 26, Color(0.7, 0.85, 1.0, 0.35))
 	# Foyer.
 	_draw_foyer(Vector2(360, FOYER_Y + 40))
 	# Veilleur.
 	_draw_veilleur(Vector2(player_x, PLAYER_Y))
 	# Projectiles et étincelles.
 	for b in bullets:
-		var tail: Vector2 = b.p - b.v.normalized() * 22.0
+		if b.flame:
+			var k: float = 1.0 - b.life / 0.42
+			draw_circle(b.p, 8.0 + 22.0 * k, Color(Pal.EMBER_HOT.lerp(Pal.BLOOD_EMBER, k), 0.75 * (1.0 - k)))
+			continue
+		var tail: Vector2 = b.p - b.v.normalized() * (34.0 if GS.weapon == "arbalete" and not b.turret else 22.0)
 		draw_line(tail, b.p, Pal.EMBER_HOT if not b.turret else Pal.MOSS, 4.0)
+	for sp in spits:
+		draw_circle(sp.p, 11, Pal.BLOOD_EMBER)
+		draw_circle(sp.p, 6, Pal.EMBER_HOT)
 	for s in sparks:
 		draw_circle(s.p, s.r, Color(s.c, clampf(s.t * 2.0, 0.0, 1.0)))
 	for d in drops:
@@ -566,6 +639,34 @@ func _draw_glow() -> void:
 func _draw_calcine(e: Dictionary) -> void:
 	var p := Vector2(e.x, e.y)
 	var r: float = e.r
+	match e.kind:
+		"souffle":
+			# Un voile pâle qui ondule : le froid fait chair.
+			for k in 4:
+				var q := p + Vector2(sin(e.ph + k) * r * 0.4, -k * r * 0.35)
+				draw_circle(q, r * (0.9 - k * 0.18), Color(0.75, 0.85, 0.95, 0.22 + e.hit * 2.0))
+			draw_circle(p + Vector2(-r * 0.2, -r * 0.5), r * 0.08, Color("9fd8ff"))
+			draw_circle(p + Vector2(r * 0.2, -r * 0.5), r * 0.08, Color("9fd8ff"))
+			return
+		"rampant":
+			var body := Pal.CHAR if e.hit <= 0 else Pal.BONE
+			draw_set_transform(p, 0.0, Vector2(1.6, 0.55))
+			draw_circle(Vector2.ZERO, r, body)
+			draw_set_transform(Vector2.ZERO, 0.0)
+			for k in 4:
+				var lx := -r * 1.2 + k * r * 0.8
+				draw_line(p + Vector2(lx, 0), p + Vector2(lx + sin(e.ph * 2 + k) * 8, r * 0.7), body, 4)
+			draw_circle(p + Vector2(0, -r * 0.2), r * 0.12, Pal.EMBER_HOT)
+			return
+		"cracheur":
+			var body2 := Pal.CHAR if e.hit <= 0 else Pal.BONE
+			draw_circle(p, r, body2)
+			draw_circle(p + Vector2(0, -r * 0.9), r * 0.45, body2)
+			var glow := 0.5 + 0.5 * sin(e.ph * 3.0)
+			draw_circle(p + Vector2(0, r * 0.1), r * 0.35, Pal.BLOOD_EMBER.lerp(Pal.EMBER_HOT, glow))
+			draw_circle(p + Vector2(-r * 0.15, -r * 1.0), r * 0.08, Pal.EMBER_HOT)
+			draw_circle(p + Vector2(r * 0.15, -r * 1.0), r * 0.08, Pal.EMBER_HOT)
+			return
 	var sway := sin(e.ph) * r * 0.12
 	var body := Pal.CHAR if e.hit <= 0 else Pal.BONE
 	# Silhouette voûtée faite de cendre.
@@ -640,7 +741,7 @@ func _draw_hud() -> void:
 	hud.draw_rect(Rect2(30, 30, 420 * hp_ratio, 22), Pal.EMBER.lerp(Pal.BLOOD_EMBER, 1.0 - hp_ratio))
 	hud.draw_string(font, Vector2(30, 88), "FOYER  ·  NUIT %d" % GS.night, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Pal.BONE)
 	hud.draw_string(font, Vector2(470, 50), "BRAISES +%d" % braises, HORIZONTAL_ALIGNMENT_RIGHT, 220, 26, Pal.EMBER_HOT)
-	var stats := "%d TIR%s · CADENCE ×%.1f" % [shots, "S" if shots > 1 else "", cadence]
+	var stats := "%s · %d TIR%s · CADENCE ×%.1f" % [GS.WEAPONS[GS.weapon].name.to_upper(), shots, "S" if shots > 1 else "", cadence]
 	if pierce > 0:
 		stats += " · PERÇANT %d" % pierce
 	hud.draw_string(font, Vector2(30, 124), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(Pal.BONE, 0.7))

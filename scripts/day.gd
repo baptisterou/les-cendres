@@ -24,7 +24,7 @@ var decor: Array = []
 var ruins: Array = []
 var moss_spots: Array = []
 var agents: Array = []
-var bag := {"ferraille": 0, "bois": 0, "braise": 0}
+var bag := {"ferraille": 0, "bois": 0, "braise": 0, "vivres": 0}
 var bag_cap := 20
 var cold := 0.0
 var time_left := DAY_LEN
@@ -116,7 +116,8 @@ func _generate() -> void:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(lr * 0.75, WORLD * 0.48)
 		var p := CENTER + Vector2(cos(a), sin(a)) * d
-		var kind := "ferraille" if rng.randf() < 0.45 else "bois"
+		var roll := rng.randf()
+		var kind := "ferraille" if roll < 0.38 else ("bois" if roll < 0.75 else "vivres")
 		if d > 750 and rng.randf() < 0.35:
 			kind = "braise"
 		var amt := rng.randi_range(3, 6)
@@ -194,7 +195,7 @@ func _toggle_build() -> void:
 func _refresh_ui() -> void:
 	if res_label == null:
 		return
-	res_label.text = "FERRAILLE %d   BOIS %d   BRAISES %d" % [GS.res.ferraille, GS.res.bois, GS.res.braise]
+	res_label.text = "FERRAILLE %d  BOIS %d  BRAISES %d  VIVRES %d" % [GS.res.ferraille, GS.res.bois, GS.res.braise, GS.res.get("vivres", 0)]
 	if not build_panel.visible:
 		return
 	for c in build_box.get_children():
@@ -227,6 +228,43 @@ func _refresh_ui() -> void:
 			GS.collectors += 1
 			GS.quest_notify("build", {"what": "collector"})
 	)
+	build_box.add_child(UI.label("L'ÉTABLI", 36, Pal.EMBER))
+	for id in GS.WEAPONS:
+		var wid: String = id
+		var w: Dictionary = GS.WEAPONS[id]
+		if GS.weapons.has(wid):
+			var lvl: int = GS.weapons[wid]
+			var eq := " · ÉQUIPÉE" if GS.weapon == wid else ""
+			var b := UI.button("%s niv. %d%s\n%s" % [w.name, lvl, eq, w.desc], func():
+				GS.weapon = wid
+				_refresh_ui()
+			, 22)
+			b.custom_minimum_size = Vector2(0, 92)
+			build_box.add_child(b)
+			_add_build("Améliorer %s (dégâts +25 %%)" % w.name, GS.weapon_upgrade_cost(wid), func():
+				if GS.pay(GS.weapon_upgrade_cost(wid)):
+					GS.weapons[wid] += 1
+					GS.quest_notify("build", {"what": "upgrade"})
+			)
+		else:
+			_add_build("Fabriquer : %s" % w.name, w.cost, func():
+				if GS.pay(w.cost):
+					GS.weapons[wid] = 1
+					GS.weapon = wid
+					subtitle.say(GS.random_colonist(), "Ça, ça va leur faire mal.", Pal.MOSS)
+					GS.quest_notify("build", {"what": "weapon"})
+			)
+	build_box.add_child(UI.label("LES COLONS", 36, Pal.MOSS))
+	build_box.add_child(UI.label("Chacun mange 1 vivre par aube. Touche un colon pour changer son métier.", 20, Color(Pal.BONE, 0.6)))
+	for n in GS.colonists:
+		var who: String = n
+		var job: String = GS.jobs.get(who, "repos")
+		var b := UI.button("%s : %s" % [who, GS.JOBS[job].label], func():
+			GS.cycle_job(who)
+			_refresh_ui()
+		, 24)
+		b.custom_minimum_size = Vector2(0, 64)
+		build_box.add_child(b)
 	build_box.add_child(UI.button("FERMER", _toggle_build, 28))
 
 
@@ -329,7 +367,7 @@ func _autopilot() -> Vector2:
 
 
 func _bag_total() -> int:
-	return bag.ferraille + bag.bois + bag.braise
+	return bag.ferraille + bag.bois + bag.braise + bag.vivres
 
 
 func _update_harvest(delta: float) -> void:
@@ -372,7 +410,7 @@ func _update_cold(delta: float) -> void:
 	if cold >= 1.0:
 		cold = 0.0
 		var lost := _bag_total()
-		bag = {"ferraille": 0, "bois": 0, "braise": 0}
+		bag = {"ferraille": 0, "bois": 0, "braise": 0, "vivres": 0}
 		player = CENTER + Vector2(0, 120)
 		cam.reset_smoothing()
 		time_left -= 10.0
@@ -388,7 +426,7 @@ func _deposit() -> void:
 			GS.add_res(k, bag[k])
 	floaters.append({"p": CENTER + Vector2(0, -90), "text": "+%d au Foyer" % total, "t": 1.4, "c": Pal.EMBER_HOT})
 	var given := bag.duplicate()
-	bag = {"ferraille": 0, "bois": 0, "braise": 0}
+	bag = {"ferraille": 0, "bois": 0, "braise": 0, "vivres": 0}
 	GS.quest_notify("deposit", given)
 
 
@@ -498,6 +536,14 @@ func _draw_node(n: Dictionary) -> void:
 			draw_line(p + Vector2(0, -10 * s), p + Vector2(-30 * s, -50 * s), Pal.WOOD, 5)
 			draw_line(p + Vector2(0, -22 * s), p + Vector2(28 * s, -56 * s), Pal.WOOD, 5)
 			draw_line(p + Vector2(-18 * s, -32 * s), p + Vector2(-34 * s, -36 * s), Pal.WOOD, 3)
+		"vivres":
+			# Conserves rouillées et racines bleu-vert : la seule nourriture du monde.
+			for i in 3:
+				var q := p + Vector2(-16 + i * 16, 6 - (i % 2) * 10) * s
+				draw_rect(Rect2(q - Vector2(7, 10) * s, Vector2(14, 20) * s), Pal.RUST)
+				draw_rect(Rect2(q - Vector2(7, 3) * s, Vector2(14, 5) * s), Pal.STEEL)
+			draw_circle(p + Vector2(20, 18) * s, 9 * s, Pal.MOSS_DARK)
+			draw_circle(p + Vector2(24, 14) * s, 5 * s, Pal.MOSS)
 		"braise":
 			var pts := PackedVector2Array()
 			for i in 7:

@@ -50,16 +50,24 @@ func _show_summary() -> void:
 	box.add_child(UI.label("Nuit %d survécue." % GS.night, 34))
 	var lines := "%d Calcinés tombés · +%d braises" % [report.get("kills", 0), report.get("braises", 0)]
 	var inc := GS.dawn_income()
-	if GS.collectors > 0:
-		lines += "\nRécupérateurs : +%d ferraille, +%d bois" % [inc.ferraille, inc.bois]
-		GS.add_res("ferraille", inc.ferraille)
-		GS.add_res("bois", inc.bois)
+	var gained: Array = []
+	for k in inc:
+		if inc[k] > 0:
+			GS.add_res(k, inc[k])
+			gained.append("+%d %s" % [inc[k], k])
+	if not gained.is_empty():
+		lines += "\nLe travail de la colonie : " + ", ".join(gained)
+	var eaters := GS.colonists.size()
+	var gone := GS.feed_colony()
+	lines += "\nLa colonie a mangé %d vivres (reste %d)." % [eaters, GS.res.vivres]
 	box.add_child(UI.label(lines, 26, Color(Pal.BONE, 0.75)))
 	# La colonie grandit si le feu a bien tenu.
-	if GS.foyer_hp / GS.foyer_max() > 0.5 and GS.night % 2 == 0:
+	if gone.is_empty() and GS.foyer_hp / GS.foyer_max() > 0.5 and GS.night % 2 == 0:
 		var n := GS.new_colonist_name()
 		GS.colonists.append(n)
 		box.add_child(UI.label("%s a vu ton feu et rejoint la colonie." % n, 28, Pal.MOSS))
+	for who in gone:
+		box.add_child(UI.label("%s est parti dans la cendre. Il n'y avait plus rien à manger." % who, 26, Pal.BLOOD_EMBER))
 	GS.moss = minf(1.0, GS.moss + 0.06)
 	if report.get("echo", "") != "":
 		box.add_child(UI.label("« %s »" % report.echo, 28, Pal.EMBER))

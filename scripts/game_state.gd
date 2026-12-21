@@ -28,7 +28,7 @@ const RELICS := {
 const COLONIST_NAMES := ["Maëlle", "Joss", "Vieux Tobin", "Sacha", "Ilyès", "Nour", "Basile", "Ondine", "Kerrian", "Lou", "Anouk", "Pétra"]
 
 var mode := Mode.EXPEDITION
-var story_mode := true  # difficulté douce
+var story_mode := false  # true = difficulté douce
 var night := 1
 var res := {"ferraille": 10, "bois": 10, "braise": 4}
 var foyer_level := 1
@@ -46,6 +46,45 @@ var flags := {}
 var autoplay := false
 var stats := {"kills": 0}
 var camp := {}
+var jobs := {}  # nom du colon -> métier
+var weapons := {"fusil": 1}  # arme -> niveau
+var weapon := "fusil"
+
+## Armes de l'établi. interval = secondes entre deux tirs, dmg = dégâts, life = portée en secondes.
+const WEAPONS := {
+	"fusil": {"name": "Fusil de fortune", "desc": "Fiable. Rien de plus.", "interval": 0.32, "dmg": 1.0, "pierce": 0, "speed": 1100.0, "spread": 22.0, "life": 2.0, "cost": {}},
+	"arbalete": {"name": "Arbalète de rail", "desc": "Lente. Chaque carreau traverse trois Calcinés.", "interval": 0.6, "dmg": 3.0, "pierce": 2, "speed": 1400.0, "spread": 30.0, "life": 2.0, "cost": {"ferraille": 15, "bois": 12}},
+	"clous": {"name": "Fusil à clous", "desc": "Une pluie de clous. Faibles, mais innombrables.", "interval": 0.11, "dmg": 0.5, "pierce": 0, "speed": 1200.0, "spread": 14.0, "life": 2.0, "cost": {"ferraille": 28, "braise": 3}},
+	"flammes": {"name": "Lance-flammes", "desc": "Courte portée. Brûle tout ce qui est devant.", "interval": 0.05, "dmg": 0.35, "pierce": 99, "speed": 700.0, "spread": 9.0, "life": 0.42, "cost": {"ferraille": 22, "braise": 10}},
+}
+
+
+func weapon_upgrade_cost(id: String) -> Dictionary:
+	var l: int = weapons.get(id, 1)
+	return {"ferraille": 10 * l, "braise": 2 * l}
+
+const JOBS := {
+	"repos": {"label": "au repos", "give": {}},
+	"bucheron": {"label": "bûcheron (+2 bois)", "give": {"bois": 2}},
+	"ferrailleur": {"label": "ferrailleur (+2 ferraille)", "give": {"ferraille": 2}},
+	"cueilleur": {"label": "cueilleur (+2 vivres)", "give": {"vivres": 2}},
+	"guetteur": {"label": "guetteur (tourelles +20 %)", "give": {}},
+}
+const JOB_ORDER := ["repos", "bucheron", "ferrailleur", "cueilleur", "guetteur"]
+
+
+func cycle_job(who: String) -> void:
+	var cur: String = jobs.get(who, "repos")
+	jobs[who] = JOB_ORDER[(JOB_ORDER.find(cur) + 1) % JOB_ORDER.size()]
+	changed.emit()
+
+
+func guards() -> int:
+	var n := 0
+	for c in colonists:
+		if jobs.get(c, "repos") == "guetteur":
+			n += 1
+	return n
 
 
 func _ready() -> void:
@@ -106,7 +145,10 @@ func collector_cost() -> Dictionary:
 func new_game(m: int) -> void:
 	mode = m
 	night = 1
-	res = {"ferraille": 10, "bois": 10, "braise": 4}
+	res = {"ferraille": 10, "bois": 10, "braise": 4, "vivres": 6}
+	jobs = {}
+	weapons = {"fusil": 1}
+	weapon = "fusil"
 	foyer_level = 1
 	turrets = [1, 0, 0]
 	palisades = [0, 0, 0]
@@ -120,7 +162,7 @@ func new_game(m: int) -> void:
 	stats = {"kills": 0}
 	camp = {"chapter": 0, "mission": 0, "step": 0, "progress": {}, "side_id": "", "side_step": 0, "side_progress": {}, "sides_done": [], "chapter_done": false}
 	if m == Mode.CAMPAGNE:
-		res = {"ferraille": 4, "bois": 0, "braise": 0}
+		res = {"ferraille": 4, "bois": 0, "braise": 0, "vivres": 5}
 		turrets = [0, 0, 0]
 		colonists = ["Maëlle", "Vieux Tobin", "Basile", "Nour"]
 	world_seed = randi()
@@ -142,7 +184,28 @@ func new_colonist_name() -> String:
 
 
 func dawn_income() -> Dictionary:
-	return {"ferraille": 3 * collectors, "bois": 2 * collectors}
+	var inc := {"ferraille": 3 * collectors, "bois": 2 * collectors, "vivres": 0}
+	for c in colonists:
+		var give: Dictionary = JOBS[jobs.get(c, "repos")].give
+		for k in give:
+			inc[k] = inc.get(k, 0) + give[k]
+	return inc
+
+
+## Chaque colon mange un vivre. Renvoie les colons partis faute de nourriture.
+func feed_colony() -> Array:
+	var need := colonists.size()
+	var have: int = res.get("vivres", 0)
+	res["vivres"] = maxi(0, have - need)
+	var left: Array = []
+	var missing := need - have
+	while missing >= 2 and colonists.size() > 1:
+		var who: String = colonists.pop_back()
+		jobs.erase(who)
+		left.append(who)
+		missing -= 2
+	changed.emit()
+	return left
 
 
 func has_save(m: int = Mode.COLONIE) -> bool:
@@ -156,7 +219,7 @@ func save() -> void:
 		"night": night, "res": res, "foyer_level": foyer_level, "foyer_hp": foyer_hp,
 		"turrets": turrets, "palisades": palisades, "collectors": collectors,
 		"colonists": colonists, "moss": moss, "relics": relics, "radio_chapter": radio_chapter,
-		"echoes_found": echoes_found, "world_seed": world_seed, "flags": flags, "stats": stats, "camp": camp,
+		"echoes_found": echoes_found, "world_seed": world_seed, "flags": flags, "stats": stats, "camp": camp, "jobs": jobs, "weapons": weapons, "weapon": weapon,
 	}
 	var f := FileAccess.open(SAVE_PATHS[mode], FileAccess.WRITE)
 	if f:
@@ -191,6 +254,14 @@ func load_save(m: int = Mode.COLONIE) -> bool:
 	flags = d.get("flags", {})
 	stats = d.get("stats", {"kills": 0})
 	camp = d.get("camp", {})
+	jobs = d.get("jobs", {})
+	weapons = {}
+	var ws: Dictionary = d.get("weapons", {"fusil": 1})
+	for k in ws:
+		weapons[k] = int(ws[k])
+	weapon = d.get("weapon", "fusil")
+	if not res.has("vivres"):
+		res["vivres"] = 5
 	for k in ["chapter", "mission", "step", "side_step"]:
 		if camp.has(k):
 			camp[k] = int(camp[k])

@@ -28,7 +28,9 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--night" in args:
 		GS.new_game(GS.Mode.EXPEDITION)
-		GS.night = 3
+		GS.night = 6
+		GS.weapons["flammes"] = 1
+		GS.weapon = "flammes" if "--flame" in args else "fusil"
 		GS.turrets = [1, 1, 0]
 		GS.palisades = [0, 1, 0]
 		_night()
