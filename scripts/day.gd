@@ -97,6 +97,9 @@ func _ready() -> void:
 	_build_ui(layer)
 	GS.changed.connect(_refresh_ui)
 	_refresh_ui()
+	if "--build" in OS.get_cmdline_user_args():
+		_toggle_build()
+
 
 	if GS.is_campaign():
 		GS.quest_event.connect(_on_quest)
@@ -143,7 +146,7 @@ func _build_ui(layer: CanvasLayer) -> void:
 	layer.add_child(res_label)
 
 	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_top = -120
 	bar.offset_bottom = -26
 	bar.offset_left = 30
@@ -157,14 +160,29 @@ func _build_ui(layer: CanvasLayer) -> void:
 	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(b2)
 
+	# Panneau plein écran (avec marges) et défilant : il tient sur tous les formats d'écran.
 	build_panel = PanelContainer.new()
-	build_panel.set_anchors_preset(Control.PRESET_CENTER)
-	build_panel.custom_minimum_size = Vector2(640, 0)
+	build_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	build_panel.offset_left = 24
+	build_panel.offset_right = -24
+	build_panel.offset_top = 90
+	build_panel.offset_bottom = -140
 	build_panel.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.05, 0.05, 0.96)
+	sb.border_color = Color(Pal.EMBER, 0.5)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(18)
+	build_panel.add_theme_stylebox_override("panel", sb)
 	layer.add_child(build_panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_panel.add_child(scroll)
 	build_box = VBoxContainer.new()
+	build_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_box.add_theme_constant_override("separation", 12)
-	build_panel.add_child(build_box)
+	scroll.add_child(build_box)
 
 
 func _toggle_build() -> void:
