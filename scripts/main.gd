@@ -11,6 +11,7 @@ const Cinematic = preload("res://scripts/cinematic.gd")
 const Story = preload("res://scripts/story.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const City = preload("res://scripts/city.gd")
+const Life = preload("res://scripts/life/game.gd")
 
 var current: Node
 var mods := {}
@@ -37,7 +38,11 @@ func _ready() -> void:
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(fade)
 	var args := OS.get_cmdline_user_args()
-	if "--night" in args:
+	if "--life" in args:
+		GS.new_game(GS.Mode.CAMPAGNE)
+		GS.city_fresh = true
+		_switch(Life.new())
+	elif "--night" in args:
 		GS.new_game(GS.Mode.EXPEDITION)
 		GS.night = 6
 		GS.weapons["flammes"] = 1
@@ -67,8 +72,13 @@ func _ready() -> void:
 	elif "--dawn" in args:
 		GS.new_game(GS.Mode.EXPEDITION)
 		_dawn({"kills": 23, "braises": 6, "echo": Story.ECHOES[0]})
-	else:
+	elif "--menu" in args:
 		_menu()
+	else:
+		# Ma Vie en Ville : on entre directement dans le jeu.
+		GS.new_game(GS.Mode.CAMPAGNE)
+		GS.city_fresh = false
+		_switch(Life.new())
 
 
 func _switch(n: Node) -> void:

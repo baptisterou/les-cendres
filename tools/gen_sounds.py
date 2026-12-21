@@ -232,3 +232,101 @@ for b in range(bars):
             x[s:s + len(p)] += p[: len(x) - s]
 save("music", loopify(lp_fast(x, 5000), 1.0), 0.5)
 print("ok")
+
+# ================================================================ Ma Vie en Ville
+# ---- klaxon
+d = 0.35
+x = (tone(415, d, "square") * 0.5 + tone(520, d, "square") * 0.5)
+save("horn", lp_fast(x, 2200) * env(len(x), 0.01, 0.05), 0.5)
+
+# ---- coup de sirène
+d = 0.9
+f = 650 + 350 * np.sin(2 * np.pi * 1.4 * t_(d))
+save("siren_hit", lp_fast(tone(f, d, "tri"), 3000) * env(int(SR * d), 0.02, 0.2), 0.5)
+
+# ---- caisse enregistreuse
+x = np.zeros(int(SR * 0.7))
+for i, n in enumerate([88, 93]):
+    p = pluck(note(n), 0.5, 0.6)
+    s = int(i * 0.07 * SR)
+    x[s:s + len(p)] += p[: len(x) - s]
+x[:int(SR * 0.05)] += lp_fast(noise(0.05), 4000) * 0.4
+save("cash", x, 0.55)
+
+# ---- notification du téléphone
+x = np.concatenate([pluck(note(84), 0.09, 0.2), pluck(note(91), 0.3, 0.2)])
+save("phone", x, 0.4)
+
+# ---- lancer de journal
+d = 0.25
+save("throw", lp_fast(noise(d), 1500) * np.exp(-t_(d) * 14) + tone(np.linspace(300, 120, int(SR * d)), d) * np.exp(-t_(d) * 20) * 0.5, 0.5)
+
+# ---- portière
+d = 0.2
+save("door", lp_fast(noise(d), 600) * np.exp(-t_(d) * 25) + tone(90, d) * np.exp(-t_(d) * 30), 0.6)
+
+# ---- ambiance de ville : rumeur de circulation + oiseaux
+d = 16.5
+x = lp_fast(noise(d), 220) * 0.6
+tt = t_(d)
+for i in range(6):
+    c = rng.uniform(1, d - 2)
+    x += lp_fast(noise(d), 500) * np.exp(-((tt - c) ** 2) / 0.8) * 0.5
+for i in range(14):
+    s0 = rng.uniform(0, d - 1)
+    base = rng.uniform(2800, 4200)
+    for k in range(rng.integers(2, 5)):
+        ln = rng.uniform(0.05, 0.1)
+        t2 = t_(ln)
+        fq = base * (1 + 0.2 * np.sin(2 * np.pi * rng.uniform(8, 20) * t2))
+        ch = np.sin(2 * np.pi * np.cumsum(fq) / SR) * np.sin(np.pi * t2 / ln)
+        p = int((s0 + k * 0.12) * SR)
+        if p + len(ch) < len(x):
+            x[p:p + len(ch)] += ch * 0.12
+save("amb_city", loopify(x), 0.5)
+
+# ---- musique de ville : groove léger (basse, accords, charleston, mélodie)
+bpm = 100
+beat = 60 / bpm
+bars = 16
+d = bars * 4 * beat + 1.0
+x = np.zeros(int(SR * d))
+prog = [[60, 64, 67, 71], [57, 60, 64, 67], [62, 65, 69, 72], [55, 59, 62, 65]]  # Cmaj7 Am7 Dm7 G7
+for b in range(bars):
+    ch = prog[b % 4]
+    for k in range(8):  # accords en contretemps
+        if k % 2 == 1:
+            s = int((b * 4 + k * 0.5) * beat * SR)
+            ln = 0.28
+            tt = t_(ln)
+            st = sum(np.sin(2 * np.pi * note(n) * tt) for n in ch) * np.exp(-tt * 9) * 0.05
+            x[s:s + len(st)] += st[: len(x) - s]
+    for k in range(4):  # basse
+        n = ch[0] - 24 + (7 if k == 2 else 0)
+        s = int((b * 4 + k) * beat * SR)
+        bl = pluck(note(n), 0.45, 0.3) * 0.5
+        x[s:s + len(bl)] += bl[: len(x) - s]
+    for k in range(8):  # charleston
+        s = int((b * 4 + k * 0.5) * beat * SR)
+        h = lp_fast(noise(0.05), 9000) * np.exp(-t_(0.05) * 80) * (0.05 if k % 2 else 0.03)
+        x[s:s + len(h)] += h[: len(x) - s]
+    for k in (0, 2):  # grosse caisse
+        s = int((b * 4 + k) * beat * SR)
+        kk = np.sin(2 * np.pi * np.cumsum(np.linspace(110, 45, int(SR * 0.18))) / SR) * np.exp(-t_(0.18) * 18) * 0.35
+        x[s:s + len(kk)] += kk[: len(x) - s]
+    s = int((b * 4 + 1) * beat * SR)  # caisse claire
+    sn = lp_fast(noise(0.12), 5000) * np.exp(-t_(0.12) * 25) * 0.12
+    x[s:s + len(sn)] += sn[: len(x) - s]
+    s = int((b * 4 + 3) * beat * SR)
+    x[s:s + len(sn)] += sn[: len(x) - s]
+scale = [72, 74, 76, 79, 81, 84, 86]
+pos = 3
+for b in range(4, bars):
+    for k in range(8):
+        if rng.random() < (0.5 if k % 2 == 0 else 0.25):
+            pos = int(np.clip(pos + rng.integers(-2, 3), 0, len(scale) - 1))
+            p = pluck(note(scale[pos]), 0.6, 0.5) * 0.22
+            s = int((b * 4 + k * 0.5) * beat * SR)
+            x[s:s + len(p)] += p[: len(x) - s]
+save("music_city", loopify(lp_fast(x, 7000), 1.0), 0.55)
+print("ville ok")
