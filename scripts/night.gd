@@ -8,6 +8,7 @@ const Pal = preload("res://scripts/pal.gd")
 const Story = preload("res://scripts/story.gd")
 const Subtitle = preload("res://scripts/subtitle.gd")
 const Ash = preload("res://scripts/ash.gd")
+const Campaign = preload("res://scripts/campaign.gd")
 
 const W := 720.0
 const LANE_X := [150.0, 360.0, 570.0]
@@ -49,6 +50,8 @@ var combo := 0
 var combo_t := 0.0
 var enemy_mult := 1.0
 var gate_bonus := 0
+var boss := {}
+var boss_spawn_t := 0.0
 
 var glow_tex: Texture2D
 var big_glow: Texture2D
@@ -91,9 +94,12 @@ func _ready() -> void:
 	hud.draw.connect(_draw_hud)
 	layer.add_child(hud)
 	subtitle = Subtitle.new()
+	subtitle.y_ratio = 0.60
 	layer.add_child(subtitle)
 
 	_plan_waves()
+	if GS.is_campaign() and Campaign.step().get("type", "") == "boss":
+		_spawn_boss()
 	subtitle.say(GS.random_colonist(), Story.voice("night_start"), Pal.MOSS)
 
 
@@ -101,6 +107,8 @@ func _plan_waves() -> void:
 	var n := GS.night
 	var gentle := 0.75 if GS.story_mode else 1.0
 	var total := int((14 + 7 * n) * enemy_mult * gentle)
+	if GS.is_campaign():
+		total = int((10 + 5 * n) * enemy_mult * gentle)
 	var duration := 55.0 + 6.0 * n
 	var t := 3.0
 	for i in total:
@@ -138,6 +146,40 @@ func _spawn(kind: String, lane: int) -> void:
 		e.speed *= 0.85
 	e.max_hp = e.hp
 	enemies.append(e)
+
+
+func _spawn_boss() -> void:
+	_spawn("carcasse", 1)
+	boss = enemies[-1]
+	boss.kind = "boss"
+	boss.hp = 70.0 if GS.story_mode else 110.0
+	boss.max_hp = boss.hp
+	boss.r = 78.0
+	boss.speed = 22.0
+	boss.dmg = 45.0
+	boss.x = LANE_X[1]
+	boss.y = -120.0
+
+
+func _update_boss(delta: float) -> void:
+	if boss.is_empty() or boss.hp <= 0:
+		return
+	# Elle s'arrête au milieu et frappe le Foyer à distance : il faut l'abattre.
+	if boss.y >= 620.0:
+		boss.y = 620.0
+		boss.atk -= delta
+		if boss.atk <= 0:
+			boss.atk = 3.0
+			GS.foyer_hp = maxf(0.0, GS.foyer_hp - (4.0 if GS.story_mode else 7.0))
+			shake = 10.0
+			_burst(Vector2(360, FOYER_Y - 20), Pal.BLOOD_EMBER, 20)
+	boss_spawn_t -= delta
+	if boss_spawn_t <= 0 and boss.y > 60:
+		boss_spawn_t = 3.2
+		# La Mère-Cendre lâche ses enfants dans les couloirs voisins.
+		for lane in [0, 2]:
+			_spawn("coureur" if randf() < 0.3 else "rodeur", lane)
+			enemies[-1].y = boss.y
 
 
 func _spawn_gate() -> void:
@@ -230,6 +272,7 @@ func _process(delta: float) -> void:
 		_spawn_gate()
 		gate_t = randf_range(7.0, 10.0)
 
+	_update_boss(delta)
 	_update_fire(delta)
 	_update_bullets(delta)
 	_update_enemies(delta)
@@ -329,6 +372,13 @@ func _kill(e: Dictionary) -> void:
 	_burst(Vector2(e.x, e.y), Pal.BLOOD_EMBER, 18 if e.kind != "carcasse" else 50)
 	_burst(Vector2(e.x, e.y), Pal.ASH_LIGHT, 10)
 	shake = maxf(shake, 3.0 if e.kind != "carcasse" else 14.0)
+	if e.kind == "boss":
+		shake = 30.0
+		flash = 1.0
+		_burst(Vector2(e.x, e.y), Pal.EMBER_HOT, 120)
+		subtitle.say("Maëlle", "Elle tombe ! ELLE TOMBE !", Pal.MOSS, true)
+		for k in 6:
+			drops.append({"p": Vector2(e.x, e.y), "v": Vector2(randf_range(-200, 200), -200), "t": 0.0})
 	var drop_chance := 0.22 * (2.0 if GS.has_relic("aimant") else 1.0)
 	if e.kind == "carcasse":
 		drop_chance = 1.0
@@ -502,6 +552,8 @@ func _draw_glow() -> void:
 		glow_layer.draw_texture_rect(glow_tex, Rect2(b.p - Vector2(18, 18), Vector2(36, 36)), false, Color(Pal.EMBER if not b.turret else Pal.MOSS, 0.5))
 	for e in enemies:
 		glow_layer.draw_texture_rect(glow_tex, Rect2(Vector2(e.x, e.y - e.r * 0.3) - Vector2(e.r, e.r), Vector2(e.r, e.r) * 2), false, Color(Pal.BLOOD_EMBER, 0.25 + e.hit * 3.0))
+	if not boss.is_empty() and boss.hp > 0:
+		glow_layer.draw_texture_rect(big_glow, Rect2(Vector2(boss.x, boss.y) - Vector2(220, 220), Vector2(440, 440)), false, Color(Pal.BLOOD_EMBER, 0.45 + 0.15 * sin(elapsed * 4.0)))
 	for g in gates:
 		var good: bool = g.value > 0 or g.kind == "PERCE"
 		glow_layer.draw_texture_rect(glow_tex, Rect2(LANE_X[g.lane] - 120, g.y - 70, 240, 140), false, Color(Pal.EMBER if good else Pal.BLOOD_EMBER, 0.3))
@@ -533,6 +585,11 @@ func _draw_calcine(e: Dictionary) -> void:
 	# Yeux.
 	draw_circle(p + Vector2(-r * 0.2, -r * 0.62), r * 0.09, Pal.EMBER_HOT)
 	draw_circle(p + Vector2(r * 0.18, -r * 0.62), r * 0.09, Pal.EMBER_HOT)
+	if e.kind == "boss":
+		for k in 5:
+			var cp := p + Vector2(-r * 0.6 + k * r * 0.3, r * 0.15 + sin(e.ph + k) * 4.0)
+			draw_circle(cp, r * 0.11, Pal.CHAR)
+			draw_circle(cp + Vector2(0, -r * 0.02), r * 0.025, Pal.EMBER_HOT)
 	if e.kind == "carcasse":
 		var w := r * 2.0
 		draw_rect(Rect2(p.x - w / 2, p.y - r * 1.4, w, 6), Color(Pal.CHAR, 0.8))
@@ -589,6 +646,10 @@ func _draw_hud() -> void:
 	hud.draw_string(font, Vector2(30, 124), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(Pal.BONE, 0.7))
 	var left := spawn_plan.size() + enemies.size()
 	hud.draw_string(font, Vector2(470, 88), "%d CALCINÉS" % left, HORIZONTAL_ALIGNMENT_RIGHT, 220, 22, Color(Pal.BONE, 0.7))
+	if not boss.is_empty() and boss.hp > 0:
+		hud.draw_string(font, Vector2(0, 175), "LA MÈRE-CENDRE", HORIZONTAL_ALIGNMENT_CENTER, W, 30, Pal.BLOOD_EMBER)
+		hud.draw_rect(Rect2(110, 190, 500, 16), Color(Pal.CHAR, 0.9))
+		hud.draw_rect(Rect2(110, 190, 500 * boss.hp / boss.max_hp, 16), Pal.BLOOD_EMBER)
 	if combo >= 5:
 		hud.draw_string(font, Vector2(0, 220), "×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, W, 60 + mini(combo, 30), Color(Pal.EMBER_HOT, clampf(combo_t, 0.0, 1.0)))
 	if elapsed < 3.0:

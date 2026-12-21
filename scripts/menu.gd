@@ -2,6 +2,7 @@
 extends Control
 
 signal start_expedition
+signal start_campagne(new_game: bool)
 signal start_colonie(new_game: bool)
 
 const Pal = preload("res://scripts/pal.gd")
@@ -38,7 +39,7 @@ func _ready() -> void:
 	box.offset_right = -70
 	box.offset_top = 210
 	box.offset_bottom = -90
-	box.add_theme_constant_override("separation", 18)
+	box.add_theme_constant_override("separation", 12)
 	add_child(box)
 	var title := UI.label("LES CENDRES", 92, Pal.BONE)
 	box.add_child(title)
@@ -46,13 +47,18 @@ func _ready() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(spacer)
-	box.add_child(UI.button("EXPÉDITION", func(): start_expedition.emit()))
-	box.add_child(UI.label("7 nuits pour atteindre la Station Aube. Une seule vie.", 22, Color(Pal.BONE, 0.55)))
-	if GS.has_save():
-		box.add_child(UI.button("COLONIE · CONTINUER", func(): start_colonie.emit(false)))
-		box.add_child(UI.button("NOUVELLE COLONIE", func(): start_colonie.emit(true), 26))
+	if GS.has_save(GS.Mode.CAMPAGNE):
+		box.add_child(UI.button("CAMPAGNE · CONTINUER", func(): start_campagne.emit(false), 34))
+		box.add_child(UI.button("NOUVELLE CAMPAGNE", func(): start_campagne.emit(true), 24))
 	else:
-		box.add_child(UI.button("COLONIE", func(): start_colonie.emit(true)))
+		box.add_child(UI.button("CAMPAGNE", func(): start_campagne.emit(true), 34))
+	box.add_child(UI.label("La Marche vers l'Aube. L'histoire complète.", 22, Color(Pal.BONE, 0.55)))
+	box.add_child(UI.button("EXPÉDITION", func(): start_expedition.emit(), 28))
+	box.add_child(UI.label("7 nuits pour atteindre la Station Aube. Une seule vie.", 22, Color(Pal.BONE, 0.55)))
+	if GS.has_save(GS.Mode.COLONIE):
+		box.add_child(UI.button("COLONIE · CONTINUER", func(): start_colonie.emit(false), 28))
+	else:
+		box.add_child(UI.button("COLONIE", func(): start_colonie.emit(true), 28))
 	box.add_child(UI.label("Ta colonie grandit d'une session à l'autre. Elle ne meurt jamais.", 22, Color(Pal.BONE, 0.55)))
 
 

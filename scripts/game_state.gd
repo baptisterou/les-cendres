@@ -2,10 +2,14 @@
 extends Node
 
 signal changed
+## Événements de quête : "step", "mission_done", "side_offer", "side_done", "chapter_done"
+signal quest_event(kind: String, data: Dictionary)
 
-enum Mode { EXPEDITION, COLONIE }
+const Campaign = preload("res://scripts/campaign.gd")
 
-const SAVE_PATH := "user://colonie.json"
+enum Mode { EXPEDITION, COLONIE, CAMPAGNE }
+
+const SAVE_PATHS := {Mode.COLONIE: "user://colonie.json", Mode.CAMPAGNE: "user://campagne.json"}
 const EXPEDITION_NIGHTS := 7
 
 const RELICS := {
@@ -41,6 +45,7 @@ var world_seed := 0
 var flags := {}
 var autoplay := false
 var stats := {"kills": 0}
+var camp := {}
 
 
 func _ready() -> void:
@@ -113,6 +118,11 @@ func new_game(m: int) -> void:
 	echoes_found = []
 	flags = {}
 	stats = {"kills": 0}
+	camp = {"chapter": 0, "mission": 0, "step": 0, "progress": {}, "side_id": "", "side_step": 0, "side_progress": {}, "sides_done": [], "chapter_done": false}
+	if m == Mode.CAMPAGNE:
+		res = {"ferraille": 4, "bois": 0, "braise": 0}
+		turrets = [0, 0, 0]
+		colonists = ["Maëlle", "Vieux Tobin", "Basile", "Nour"]
 	world_seed = randi()
 	foyer_hp = foyer_max()
 	changed.emit()
@@ -135,34 +145,34 @@ func dawn_income() -> Dictionary:
 	return {"ferraille": 3 * collectors, "bois": 2 * collectors}
 
 
-func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+func has_save(m: int = Mode.COLONIE) -> bool:
+	return FileAccess.file_exists(SAVE_PATHS.get(m, ""))
 
 
 func save() -> void:
-	if mode != Mode.COLONIE:
+	if not SAVE_PATHS.has(mode):
 		return
 	var d := {
 		"night": night, "res": res, "foyer_level": foyer_level, "foyer_hp": foyer_hp,
 		"turrets": turrets, "palisades": palisades, "collectors": collectors,
 		"colonists": colonists, "moss": moss, "relics": relics, "radio_chapter": radio_chapter,
-		"echoes_found": echoes_found, "world_seed": world_seed, "flags": flags, "stats": stats,
+		"echoes_found": echoes_found, "world_seed": world_seed, "flags": flags, "stats": stats, "camp": camp,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(SAVE_PATHS[mode], FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))
 
 
-func load_save() -> bool:
-	if not has_save():
+func load_save(m: int = Mode.COLONIE) -> bool:
+	if not has_save(m):
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(SAVE_PATHS[m], FileAccess.READ)
 	if f == null:
 		return false
 	var d = JSON.parse_string(f.get_as_text())
 	if typeof(d) != TYPE_DICTIONARY:
 		return false
-	mode = Mode.COLONIE
+	mode = m
 	night = int(d.get("night", 1))
 	res = {}
 	for k in d.get("res", {}):
@@ -180,13 +190,93 @@ func load_save() -> bool:
 	world_seed = int(d.get("world_seed", 0))
 	flags = d.get("flags", {})
 	stats = d.get("stats", {"kills": 0})
+	camp = d.get("camp", {})
+	for k in ["chapter", "mission", "step", "side_step"]:
+		if camp.has(k):
+			camp[k] = int(camp[k])
 	changed.emit()
 	return true
 
 
-func delete_save() -> void:
-	if has_save():
-		DirAccess.remove_absolute(SAVE_PATH)
+# ---------------------------------------------------------------- quêtes
+
+func is_campaign() -> bool:
+	return mode == Mode.CAMPAGNE
+
+
+## Appelé par le jeu quand il se passe quelque chose : "deposit", "build", "reach", "escort", "night".
+func quest_notify(event: String, data: Dictionary = {}) -> void:
+	if not is_campaign() or camp.get("chapter_done", false):
+		return
+	if _check(Campaign.step(), event, data, camp.progress):
+		_advance_main()
+	if _check(Campaign.side_step(), event, data, camp.side_progress):
+		_advance_side()
+
+
+func _check(st: Dictionary, event: String, data: Dictionary, progress: Dictionary) -> bool:
+	if st.is_empty():
+		return false
+	match st.type:
+		"bring":
+			if event != "deposit":
+				return false
+			for k in data:
+				progress[k] = progress.get(k, 0) + data[k]
+			for k in st.res:
+				if progress.get(k, 0) < st.res[k]:
+					return false
+			return true
+		"build":
+			return event == "build" and data.get("what", "") == st.what
+		"reach":
+			return event == "reach" and data.get("poi", "") == st.poi
+		"escort":
+			return event == "escort" and data.get("who", "") == st.who
+		"night", "boss":
+			return event == "night"
+	return false
+
+
+func _advance_main() -> void:
+	camp.step += 1
+	camp.progress = {}
+	var m := Campaign.mission()
+	if camp.step >= m.steps.size():
+		quest_event.emit("mission_done", {"title": m.title})
+		camp.mission += 1
+		camp.step = 0
+		if Campaign.mission().is_empty():
+			camp.chapter_done = true
+			quest_event.emit("chapter_done", {})
+			save()
+			return
+	quest_event.emit("step", Campaign.step())
+	save()
+
+
+func _advance_side() -> void:
+	camp.side_step += 1
+	camp.side_progress = {}
+	var q := Campaign.side()
+	if camp.side_step >= q.steps.size():
+		var rw: Dictionary = q.get("reward", {})
+		if rw.has("relic") and not has_relic(rw.relic):
+			relics.append(rw.relic)
+		if rw.has("foyer"):
+			foyer_level += int(rw.foyer)
+			foyer_hp = foyer_max()
+		camp.sides_done.append(q.id)
+		camp.side_id = ""
+		quest_event.emit("side_done", {"title": q.title, "say": rw.get("say", [])})
+	else:
+		quest_event.emit("side_step", Campaign.side_step())
+	save()
+
+
+func delete_save(m: int = Mode.COLONIE) -> void:
+	if has_save(m):
+		DirAccess.remove_absolute(SAVE_PATHS[m])
 
 
 func _ints(a: Array) -> Array:

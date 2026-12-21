@@ -8,6 +8,7 @@ const Story = preload("res://scripts/story.gd")
 const Subtitle = preload("res://scripts/subtitle.gd")
 const Ash = preload("res://scripts/ash.gd")
 const UI = preload("res://scripts/ui.gd")
+const Campaign = preload("res://scripts/campaign.gd")
 
 const WORLD := 3400.0
 const CENTER := Vector2(1700, 1700)
@@ -37,6 +38,9 @@ var voice_cd := 4.0
 var cold_warned := false
 var full_warned := false
 var paused := false
+var follower := {}  # compagnon à escorter
+var banner := ""
+var banner_t := 0.0
 
 var joy_id := -1
 var joy_origin := Vector2.ZERO
@@ -94,7 +98,10 @@ func _ready() -> void:
 	GS.changed.connect(_refresh_ui)
 	_refresh_ui()
 
-	if GS.radio_chapter < Story.RADIO.size():
+	if GS.is_campaign():
+		GS.quest_event.connect(_on_quest)
+		_start_campaign_day()
+	elif GS.radio_chapter < Story.RADIO.size():
 		subtitle.say(GS.random_colonist(), Story.voice("day_start"), Pal.MOSS)
 	else:
 		subtitle.say(GS.random_colonist(), "La radio s'est tue. Il ne reste que nous.", Pal.MOSS)
@@ -125,7 +132,7 @@ func _generate() -> void:
 		agents.append({"name": n, "p": CENTER + Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120)), "to": CENTER, "wait": rng.randf() * 3})
 	var a := rng.randf() * TAU
 	beacon = CENTER + Vector2(cos(a), sin(a)) * rng.randf_range(1000, 1350)
-	beacon_done = GS.radio_chapter >= Story.RADIO.size()
+	beacon_done = GS.radio_chapter >= Story.RADIO.size() or GS.is_campaign()
 
 
 func _build_ui(layer: CanvasLayer) -> void:
@@ -181,22 +188,26 @@ func _refresh_ui() -> void:
 			GS.foyer_level += 1
 			GS.foyer_hp = GS.foyer_max()
 			subtitle.say(GS.random_colonist(), "Le cercle s'agrandit. On respire mieux.", Pal.MOSS)
+			GS.quest_notify("build", {"what": "feed"})
 	)
 	for i in 3:
 		var lane := i
 		_add_build("Tourelle %s (niv. %d)" % [lanes[i], GS.turrets[i]], GS.turret_cost(i), func():
 			if GS.pay(GS.turret_cost(lane)):
 				GS.turrets[lane] += 1
+				GS.quest_notify("build", {"what": "turret"})
 		)
 	for i in 3:
 		var lane := i
 		_add_build("Palissade %s (niv. %d)" % [lanes[i], GS.palisades[i]], GS.palisade_cost(i), func():
 			if GS.pay(GS.palisade_cost(lane)):
 				GS.palisades[lane] += 1
+				GS.quest_notify("build", {"what": "palisade"})
 		)
 	_add_build("Récupérateur (%d) : ressources à l'aube" % GS.collectors, GS.collector_cost(), func():
 		if GS.pay(GS.collector_cost()):
 			GS.collectors += 1
+			GS.quest_notify("build", {"what": "collector"})
 	)
 	build_box.add_child(UI.button("FERMER", _toggle_build, 28))
 
@@ -265,6 +276,8 @@ func _process(delta: float) -> void:
 	_update_cold(delta)
 	_update_agents(delta)
 	_update_beacon()
+	if GS.is_campaign():
+		_update_quest(delta)
 	if player.distance_to(CENTER) < DEPOSIT_R:
 		_deposit()
 
@@ -356,7 +369,9 @@ func _deposit() -> void:
 		if bag[k] > 0:
 			GS.add_res(k, bag[k])
 	floaters.append({"p": CENTER + Vector2(0, -90), "text": "+%d au Foyer" % total, "t": 1.4, "c": Pal.EMBER_HOT})
+	var given := bag.duplicate()
 	bag = {"ferraille": 0, "bois": 0, "braise": 0}
+	GS.quest_notify("deposit", given)
 
 
 func _update_agents(delta: float) -> void:
@@ -405,7 +420,15 @@ func _draw() -> void:
 			_draw_node(n)
 	if not beacon_done:
 		_draw_beacon()
+	if GS.is_campaign():
+		_draw_pois()
 	_draw_base()
+	if not follower.is_empty():
+		if follower.who == "Cendrillon":
+			draw_circle(follower.p, 12, Pal.ASH_LIGHT)
+			draw_circle(follower.p + Vector2(10, -8), 8, Pal.ASH_LIGHT)
+		else:
+			_draw_person(follower.p, Pal.MOSS, 0.75, Vector2.DOWN, t * 8.0)
 	for a in agents:
 		_draw_person(a.p, Pal.MOSS, 0.8, Vector2.DOWN, a.p.x)
 	_draw_person(player, Pal.BONE, 1.0, facing, walk_ph)
@@ -552,6 +575,8 @@ func _draw_hud() -> void:
 			var tri := PackedVector2Array([p + dir * 22, p + dir.orthogonal() * 14, p - dir.orthogonal() * 14])
 			hud.draw_colored_polygon(tri, Pal.EMBER_HOT)
 			hud.draw_string(font, p + Vector2(-100, 44), "SIGNAL %dm" % int(to.length() / 10), HORIZONTAL_ALIGNMENT_CENTER, 200, 20, Pal.EMBER_HOT)
+	if GS.is_campaign():
+		_draw_objectives(font, sz)
 	# Flèche vers le Foyer quand on est loin.
 	var tf := CENTER - player
 	if tf.length() > GS.light_radius():
@@ -563,6 +588,148 @@ func _draw_hud() -> void:
 		hud.draw_circle(joy_origin, 90, Color(Pal.BONE, 0.08))
 		hud.draw_arc(joy_origin, 90, 0, TAU, 40, Color(Pal.BONE, 0.3), 3)
 		hud.draw_circle(joy_origin + joy_vec * 90, 34, Color(Pal.BONE, 0.35))
-	if t < 4.0 and GS.night == 1:
+	if t < 4.0 and GS.night == 1 and not GS.is_campaign():
 		hud.draw_string(font, Vector2(0, sz.y * 0.32), "Pose le doigt et glisse pour marcher.", HORIZONTAL_ALIGNMENT_CENTER, sz.x, 28, Color(Pal.BONE, clampf(4.0 - t, 0.0, 1.0)))
 		hud.draw_string(font, Vector2(0, sz.y * 0.32 + 40), "Récolte, puis rentre vider ton sac au feu.", HORIZONTAL_ALIGNMENT_CENTER, sz.x, 28, Color(Pal.BONE, clampf(4.0 - t, 0.0, 1.0)))
+
+
+# ---------------------------------------------------------------- campagne
+
+func _start_campaign_day() -> void:
+	var st := Campaign.step()
+	if not st.is_empty():
+		_play(st.get("say", []))
+		_maybe_spawn_follower(st, true)
+	var q := Campaign.offer_side()
+	if not q.is_empty():
+		subtitle.say(q.giver, "J'ai un service à te demander...", Pal.MOSS)
+		_play(q.steps[0].get("say", []))
+	elif not Campaign.side().is_empty():
+		_maybe_spawn_follower(Campaign.side_step(), true)
+
+
+func _play(lines: Array) -> void:
+	for l in lines:
+		var col := Pal.EMBER_HOT if l[0] in ["Radio", "Lettre"] else Pal.MOSS
+		subtitle.say(l[0], l[1], col)
+
+
+func _on_quest(kind: String, data: Dictionary) -> void:
+	match kind:
+		"step", "side_step":
+			_play(data.get("say", []))
+			_maybe_spawn_follower(data, false)
+		"mission_done":
+			banner = "MISSION ACCOMPLIE\n" + data.title.to_upper()
+			banner_t = 3.5
+			follower = {}
+		"side_done":
+			banner = "QUÊTE TERMINÉE\n" + data.title.to_upper()
+			banner_t = 3.5
+			follower = {}
+			_play(data.get("say", []))
+
+
+func _maybe_spawn_follower(st: Dictionary, at_poi: bool) -> void:
+	if st.get("type", "") != "escort":
+		return
+	var p := player
+	if at_poi:
+		# Le compagnon attend là où on l'a trouvé.
+		var m := Campaign.mission() if Campaign.step() == st else Campaign.side()
+		var idx: int = (GS.camp.step if Campaign.step() == st else GS.camp.side_step) - 1
+		if idx >= 0:
+			p = Campaign.poi_pos(m.steps[idx].get("poi", ""), CENTER)
+	follower = {"who": st.who, "p": p + Vector2(40, 20), "following": not at_poi}
+
+
+func _objective_target(st: Dictionary) -> Variant:
+	match st.get("type", ""):
+		"reach":
+			return Campaign.poi_pos(st.poi, CENTER)
+		"escort":
+			if not follower.is_empty() and not follower.following:
+				return follower.p
+			return CENTER
+		"bring":
+			return null
+	return null
+
+
+func _update_quest(delta: float) -> void:
+	banner_t -= delta
+	for st in [Campaign.step(), Campaign.side_step()]:
+		if st.get("type", "") == "reach" and player.distance_to(Campaign.poi_pos(st.poi, CENTER)) < 110:
+			GS.quest_notify("reach", {"poi": st.poi})
+	if not follower.is_empty():
+		if not follower.following and player.distance_to(follower.p) < 120:
+			follower.following = true
+			subtitle.say(follower.who, "Je te suis !" if follower.who != "Cendrillon" else "Ouaf ouaf !", Pal.MOSS)
+		if follower.following:
+			var target := player - facing * 60
+			follower.p = follower.p.move_toward(target, 330 * delta)
+			if follower.p.distance_to(CENTER) < DEPOSIT_R:
+				var who: String = follower.who
+				follower = {}
+				if who != "Cendrillon" and not who in GS.colonists:
+					GS.colonists.append(who)
+					agents.append({"name": who, "p": CENTER, "to": CENTER, "wait": 1.0})
+				GS.quest_notify("escort", {"who": who})
+
+
+func _draw_pois() -> void:
+	var font := ThemeDB.fallback_font
+	var targets: Array = []
+	for st in [Campaign.step(), Campaign.side_step()]:
+		if st.get("type", "") == "reach":
+			targets.append(st.poi)
+	var pois: Dictionary = Campaign.chapter().pois
+	for id in pois:
+		var p := Campaign.poi_pos(id, CENTER)
+		# Chaque lieu est une grande ruine reconnaissable.
+		draw_rect(Rect2(p - Vector2(90, 60), Vector2(180, 120)), Color(Pal.CHAR, 0.85), false, 14.0)
+		draw_rect(Rect2(p - Vector2(60, 100), Vector2(30, 50)), Color(Pal.CHAR, 0.85))
+		if id in targets:
+			var k := fmod(t, 1.4) / 1.4
+			var main: bool = Campaign.step().get("poi", "") == id
+			var c: Color = Pal.EMBER_HOT if main else Pal.MOSS
+			draw_arc(p, 60 + 80 * k, 0, TAU, 40, Color(c, 1.0 - k), 4.0)
+			draw_string(font, p + Vector2(-200, -120), pois[id].name.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 400, 26, c)
+
+
+func _draw_objectives(font: Font, sz: Vector2) -> void:
+	var y := 200.0
+	var m := Campaign.mission()
+	var st := Campaign.step()
+	if not st.is_empty():
+		var txt: String = st.goal
+		if st.type == "bring":
+			var parts: Array = []
+			for k in st.res:
+				parts.append("%d/%d" % [mini(GS.camp.progress.get(k, 0), st.res[k]), st.res[k]])
+			txt += "  (" + ", ".join(parts) + ")"
+		hud.draw_rect(Rect2(20, y - 30, sz.x - 40, 74), Color(0.04, 0.035, 0.035, 0.7))
+		hud.draw_string(font, Vector2(36, y - 4), m.title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Pal.EMBER)
+		hud.draw_string(font, Vector2(36, y + 30), txt, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 72, 26, Pal.BONE)
+		y += 84
+		_draw_target_arrow(font, sz, _objective_target(st), Pal.EMBER_HOT)
+	var ss := Campaign.side_step()
+	if not ss.is_empty():
+		hud.draw_string(font, Vector2(36, y + 6), "◇ " + ss.goal, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 72, 22, Pal.MOSS)
+		_draw_target_arrow(font, sz, _objective_target(ss), Pal.MOSS)
+	if banner_t > 0:
+		var a := clampf(banner_t, 0.0, 1.0)
+		hud.draw_rect(Rect2(0, sz.y * 0.42, sz.x, 130), Color(0, 0, 0, 0.6 * a))
+		hud.draw_multiline_string(font, Vector2(0, sz.y * 0.42 + 50), banner, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 38, 2, Color(Pal.EMBER_HOT, a))
+
+
+func _draw_target_arrow(font: Font, sz: Vector2, target: Variant, c: Color) -> void:
+	if target == null:
+		return
+	var to: Vector2 = target - player
+	if to.length() < 400:
+		return
+	var dir := to.normalized()
+	var p := sz / 2 + dir * minf(sz.x, sz.y) * 0.42
+	hud.draw_colored_polygon(PackedVector2Array([p + dir * 24, p + dir.orthogonal() * 15, p - dir.orthogonal() * 15]), c)
+	hud.draw_string(font, p + Vector2(-100, 46), "%dm" % int(to.length() / 10), HORIZONTAL_ALIGNMENT_CENTER, 200, 20, c)

@@ -8,6 +8,7 @@ const Night = preload("res://scripts/night.gd")
 const Dawn = preload("res://scripts/dawn.gd")
 const Cinematic = preload("res://scripts/cinematic.gd")
 const Story = preload("res://scripts/story.gd")
+const Campaign = preload("res://scripts/campaign.gd")
 
 var current: Node
 var mods := {}
@@ -34,6 +35,15 @@ func _ready() -> void:
 	elif "--day" in args:
 		GS.new_game(GS.Mode.COLONIE)
 		_day()
+	elif "--camp" in args:
+		GS.new_game(GS.Mode.CAMPAGNE)
+		_day()
+	elif "--boss" in args:
+		GS.new_game(GS.Mode.CAMPAGNE)
+		GS.camp.mission = 4
+		GS.camp.step = 1
+		GS.turrets = [1, 1, 1]
+		_night()
 	elif "--dawn" in args:
 		GS.new_game(GS.Mode.EXPEDITION)
 		_dawn({"kills": 23, "braises": 6, "echo": Story.ECHOES[0]})
@@ -60,8 +70,16 @@ func _menu() -> void:
 		GS.new_game(GS.Mode.EXPEDITION)
 		_intro()
 	)
+	m.start_campagne.connect(func(fresh: bool):
+		if fresh or not GS.load_save(GS.Mode.CAMPAGNE):
+			GS.new_game(GS.Mode.CAMPAGNE)
+			GS.save()
+			_chapter_intro()
+		else:
+			_day()
+	)
 	m.start_colonie.connect(func(fresh: bool):
-		if fresh or not GS.load_save():
+		if fresh or not GS.load_save(GS.Mode.COLONIE):
 			GS.new_game(GS.Mode.COLONIE)
 			GS.save()
 			_intro()
@@ -69,6 +87,19 @@ func _menu() -> void:
 			_day()
 	)
 	_switch(m)
+
+
+func _chapter_intro() -> void:
+	var c := Cinematic.new()
+	c.setup(Campaign.chapter().intro)
+	c.done.connect(_day)
+	_switch(c)
+
+
+func _chapter_outro() -> void:
+	var c := Cinematic.new()
+	c.setup(Campaign.chapter().outro, [{"label": "RETOUR AU MENU", "cb": _menu}])
+	_switch(c)
 
 
 func _intro() -> void:
@@ -101,11 +132,18 @@ func _night() -> void:
 
 
 func _on_night_end(won: bool, report: Dictionary) -> void:
+	if won and GS.is_campaign():
+		GS.quest_notify("night")
+		if GS.camp.get("chapter_done", false):
+			GS.night += 1
+			GS.save()
+			_chapter_outro()
+			return
 	if not won:
 		if GS.mode == GS.Mode.EXPEDITION:
 			_defeat()
 			return
-		# En Colonie, le feu ne meurt jamais tout à fait.
+		# En Colonie et en Campagne, le feu ne meurt jamais tout à fait.
 		for k in GS.res:
 			GS.res[k] = int(GS.res[k] / 2)
 		GS.foyer_hp = GS.foyer_max() * 0.3

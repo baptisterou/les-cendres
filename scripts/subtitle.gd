@@ -7,6 +7,7 @@ var queue: Array = []
 var current := {}
 var t := 0.0
 var cooldown := 0.0
+var y_ratio := 0.80
 
 
 func _ready() -> void:
@@ -51,7 +52,7 @@ func _draw() -> void:
 		return
 	var font := get_theme_default_font()
 	var w := size.x - 80.0
-	var y := size.y * 0.80
+	var y := size.y * y_ratio
 	var alpha: float = clamp(t * 2.5, 0.0, 1.0)
 	var who: String = current.who
 	var line: String = current.line
