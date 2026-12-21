@@ -2,6 +2,7 @@
 extends Node
 
 const UI = preload("res://scripts/ui.gd")
+const Pal = preload("res://scripts/pal.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Day = preload("res://scripts/day.gd")
 const Night = preload("res://scripts/night.gd")
@@ -17,6 +18,13 @@ var fade: ColorRect
 
 func _ready() -> void:
 	get_window().theme = UI.make_theme()
+	# Étalonnage cinéma par-dessus tout le jeu.
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 1  # sous l'interface (couche 2) : le texte reste net
+	add_child(post_layer)
+	var post := Pal.shader_rect("res://shaders/post.gdshader")
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post_layer.add_child(post)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -37,6 +45,9 @@ func _ready() -> void:
 	elif "--day" in args:
 		GS.new_game(GS.Mode.COLONIE)
 		_day()
+	elif "--intro" in args:
+		GS.new_game(GS.Mode.CAMPAGNE)
+		_chapter_intro()
 	elif "--camp" in args:
 		GS.new_game(GS.Mode.CAMPAGNE)
 		_day()
@@ -93,14 +104,14 @@ func _menu() -> void:
 
 func _chapter_intro() -> void:
 	var c := Cinematic.new()
-	c.setup(Campaign.chapter().intro)
+	c.setup(Campaign.chapter().intro, [], Campaign.chapter().get("intro_scenes", []))
 	c.done.connect(_day)
 	_switch(c)
 
 
 func _chapter_outro() -> void:
 	var c := Cinematic.new()
-	c.setup(Campaign.chapter().outro, [{"label": "RETOUR AU MENU", "cb": _menu}])
+	c.setup(Campaign.chapter().outro, [{"label": "RETOUR AU MENU", "cb": _menu}], Campaign.chapter().get("outro_scenes", []))
 	_switch(c)
 
 

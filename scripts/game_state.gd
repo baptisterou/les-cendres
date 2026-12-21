@@ -46,12 +46,14 @@ var flags := {}
 var autoplay := false
 var stats := {"kills": 0}
 var camp := {}
+var fox_glow := 1.0  # la lueur de Braise, le renard
 var jobs := {}  # nom du colon -> métier
 var weapons := {"fusil": 1}  # arme -> niveau
 var weapon := "fusil"
 
 ## Armes de l'établi. interval = secondes entre deux tirs, dmg = dégâts, life = portée en secondes.
 const WEAPONS := {
+	"braiseuse": {"name": "La Braiseuse", "desc": "Un fusil qui boit les braises. Il grandit avec toi.", "interval": 0.28, "dmg": 1.2, "pierce": 0, "speed": 1150.0, "spread": 20.0, "life": 2.0, "cost": {}, "story": true},
 	"fusil": {"name": "Fusil de fortune", "desc": "Fiable. Rien de plus.", "interval": 0.32, "dmg": 1.0, "pierce": 0, "speed": 1100.0, "spread": 22.0, "life": 2.0, "cost": {}},
 	"arbalete": {"name": "Arbalète de rail", "desc": "Lente. Chaque carreau traverse trois Calcinés.", "interval": 0.6, "dmg": 3.0, "pierce": 2, "speed": 1400.0, "spread": 30.0, "life": 2.0, "cost": {"ferraille": 15, "bois": 12}},
 	"clous": {"name": "Fusil à clous", "desc": "Une pluie de clous. Faibles, mais innombrables.", "interval": 0.11, "dmg": 0.5, "pierce": 0, "speed": 1200.0, "spread": 14.0, "life": 2.0, "cost": {"ferraille": 28, "braise": 3}},
@@ -61,7 +63,22 @@ const WEAPONS := {
 
 func weapon_upgrade_cost(id: String) -> Dictionary:
 	var l: int = weapons.get(id, 1)
+	if id == "braiseuse":
+		return {"braise": 4 + 3 * l}
 	return {"ferraille": 10 * l, "braise": 2 * l}
+
+
+## Ce que la Braiseuse gagne à chaque niveau : elle évolue, elle ne fait pas que grossir.
+const BRAISEUSE_LEVELS := {
+	2: "Deuxième canon : +1 tir.",
+	3: "Balles incendiaires : les Calcinés brûlent.",
+	4: "Cœur de braise : les tirs traversent.",
+	5: "Éruption : chaque 12e tir explose.",
+}
+
+
+func braiseuse_level() -> int:
+	return weapons.get("braiseuse", 0) if weapon == "braiseuse" else 0
 
 const JOBS := {
 	"repos": {"label": "au repos", "give": {}},
@@ -147,6 +164,7 @@ func new_game(m: int) -> void:
 	night = 1
 	res = {"ferraille": 10, "bois": 10, "braise": 4, "vivres": 6}
 	jobs = {}
+	fox_glow = 1.0
 	weapons = {"fusil": 1}
 	weapon = "fusil"
 	foyer_level = 1
@@ -310,6 +328,10 @@ func _check(st: Dictionary, event: String, data: Dictionary, progress: Dictionar
 
 
 func _advance_main() -> void:
+	var done_step := Campaign.step()
+	if done_step.has("give_weapon"):
+		weapons[done_step.give_weapon] = 1
+		weapon = done_step.give_weapon
 	camp.step += 1
 	camp.progress = {}
 	var m := Campaign.mission()

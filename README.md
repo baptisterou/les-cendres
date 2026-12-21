@@ -10,7 +10,7 @@ Jeu Android 2D, gratuit, fait avec [Godot 4.8](https://godotengine.org). Tous le
 1. Ouvre la page [Releases](../../releases/latest) depuis ton téléphone.
 2. Télécharge `les-cendres.apk` et ouvre-le (autorise l'installation depuis le navigateur si Android le demande).
 
-Chaque modification poussée sur `main` reconstruit l'APK automatiquement (onglet Actions).
+L APK est construit localement avec `tools/build_apk.sh` puis déposé sur la page Releases (pas de GitHub Actions).
 
 ## Modes
 

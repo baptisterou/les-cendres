@@ -14,11 +14,15 @@ const CHAPTERS := [
 	{
 		"title": "Les Faubourgs Gris",
 		"intro": [
-			"Chapitre 1",
-			"LES FAUBOURGS GRIS",
-			"Le vieux Foyer de la colonie s'est éteint pendant la nuit.",
+			"Il y a quarante ans, le ciel a brûlé.",
+			"Depuis, il neige de la cendre. Sans arrêt.",
+			"La nuit, la cendre se lève. Elle marche vers tout ce qui est chaud.",
+			"Nous sommes les Veilleurs. Nous gardons le dernier feu.",
+			"Cette nuit, le feu s'est éteint.",
 			"Il reste une braise. Une seule.",
+			"CHAPITRE 1 · LES FAUBOURGS GRIS",
 		],
+		"intro_scenes": ["sky", "snow", "march", "fire", "dying", "ember", "title"],
 		"pois": {
 			"supermarche": {"name": "Supermarché effondré", "at": Vector2(700, -650)},
 			"antenne": {"name": "Antenne de la colline", "at": Vector2(-150, -1250)},
@@ -34,7 +38,7 @@ const CHAPTERS := [
 					{"type": "bring", "res": {"bois": 6}, "goal": "Rapporte 6 bois au Foyer",
 						"say": [["Maëlle", "Le feu va mourir. Il nous faut du bois, vite."], ["Maëlle", "Glisse ton doigt pour marcher. Approche-toi des arbres morts."]]},
 					{"type": "bring", "res": {"braise": 2}, "goal": "Trouve 2 braises dans les roches qui luisent",
-						"say": [["Vieux Tobin", "Le bois ne suffit pas. Il faut des braises."], ["Vieux Tobin", "Cherche les roches qui luisent, loin du feu."]]},
+						"say": [["Vieux Tobin", "Le bois ne suffit pas. Il faut des braises."], ["Vieux Tobin", "Cherche les roches qui luisent, loin du feu."], ["Maëlle", "Et ce renard... il te suit depuis l'aube. Sa fourrure luit."], ["Maëlle", "Appelons-le Braise. Suis son museau, il sent les braises."]]},
 					{"type": "build", "what": "feed", "goal": "Nourris le Foyer (bouton CONSTRUIRE)",
 						"say": [["Maëlle", "Maintenant, nourris-le. Bouton CONSTRUIRE."]]},
 					{"type": "night", "goal": "Survis à la nuit",
@@ -47,7 +51,7 @@ const CHAPTERS := [
 					{"type": "reach", "poi": "supermarche", "goal": "Cherche Joss au supermarché effondré",
 						"say": [["Maëlle", "Joss n'est pas rentré. Il fouillait le vieux supermarché."], ["Maëlle", "Ramène-le. Je t'en prie."]]},
 					{"type": "escort", "who": "Joss", "goal": "Ramène Joss au Foyer",
-						"say": [["Joss", "T'es venu ! J'ai la jambe coincée... voilà, c'est bon."], ["Joss", "J'ai trouvé un truc. Une radio. Elle parle toute seule."]]},
+						"say": [["Joss", "T'es venu ! J'ai la jambe coincée... voilà, c'est bon."], ["Joss", "J'ai trouvé deux trucs. Une radio qui parle toute seule..."], ["Joss", "...et ce fusil. Il est chaud. Il ronronne quand on lui donne des braises."], ["Maëlle", "La Braiseuse. Je croyais que c'était une légende."]], "give_weapon": "braiseuse"},
 					{"type": "night", "goal": "Survis à la nuit",
 						"say": [["Joss", "La radio dit d'aller au nord. Vers une Station Aube."], ["Vieux Tobin", "Des histoires. On verra ça quand on sera vivants."]]},
 				],
@@ -118,6 +122,7 @@ const CHAPTERS := [
 			"Direction : le nord. La Forêt Pétrifiée.",
 			"Fin du chapitre 1. La suite arrive bientôt.",
 		],
+		"outro_scenes": ["march", "march", "radio", "road", "road", "title"],
 	},
 ]
 

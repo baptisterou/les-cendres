@@ -33,6 +33,53 @@ static func radial(size: int, c: Color, falloff := 0.0) -> GradientTexture2D:
 	return t
 
 
+static func noise_tex(size := 256, freq := 0.012, seed := 7) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = seed
+	n.frequency = freq
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = size
+	t.height = size
+	t.seamless = true
+	t.noise = n
+	return t
+
+
+static func shader_rect(path: String, params := {}) -> ColorRect:
+	var r := ColorRect.new()
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	r.material = m
+	return r
+
+
+## Braises qui montent d'un feu.
+static func embers(amount := 40, spread := 50.0) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.amount = amount
+	p.lifetime = 2.6
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(spread, 8)
+	p.direction = Vector2(0, -1)
+	p.spread = 25.0
+	p.gravity = Vector2(0, -30)
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 120.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 5.0
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.85, 0.5, 1.0))
+	g.add_point(0.4, Color(1.0, 0.45, 0.15, 0.9))
+	g.set_color(g.get_point_count() - 1, Color(0.9, 0.2, 0.1, 0.0))
+	p.color_ramp = g
+	p.material = add_material()
+	return p
+
+
 static func add_material() -> CanvasItemMaterial:
 	var m := CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD

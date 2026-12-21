@@ -52,9 +52,19 @@ var combo_t := 0.0
 var enemy_mult := 1.0
 var gate_bonus := 0
 var boss := {}
+var boss_phase := 1
+var boss_move_t := 5.0
+var boss_intro := 0.0
+var slowmo := 0.0
+var fox_x := 300.0
+var fox_bite := 0.0
+var fox_ph := 0.0
+var shot_count := 0
 var uid_counter := 0
 var turret_off := [0.0, 0.0, 0.0]
 var spits: Array = []
+var dark: ColorRect
+var wrecks: Array = []
 var boss_spawn_t := 0.0
 
 var glow_tex: Texture2D
@@ -85,12 +95,28 @@ func _ready() -> void:
 	for i in 3:
 		palisade_hp[i] = 40.0 * GS.palisades[i]
 
+	# L'obscurité de la nuit, percée par le Foyer et la lanterne.
+	dark = Pal.shader_rect("res://shaders/light.gdshader", {"darkness": 0.66, "lantern_radius": 260.0})
+	dark.position = Vector2(-40, -40)
+	dark.size = Vector2(W + 80, H + 80)
+	add_child(dark)
+	var em := Pal.embers(60, 50.0)
+	em.position = Vector2(360, FOYER_Y + 10)
+	add_child(em)
+	for i in 10:
+		wrecks.append({"side": i % 2, "y": randf_range(150, H - 300), "w": randf_range(30, 46), "rot": randf_range(-0.4, 0.4)})
+	var fog_layer := CanvasLayer.new()
+	add_child(fog_layer)
+	var fog := Pal.shader_rect("res://shaders/fog.gdshader", {"noise": Pal.noise_tex(256, 0.008, 5), "density": 0.16, "drift": Vector2(0.004, -0.03)})
+	fog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fog_layer.add_child(fog)
 	glow_layer = Node2D.new()
 	glow_layer.material = Pal.add_material()
 	glow_layer.draw.connect(_draw_glow)
 	add_child(glow_layer)
 
 	var layer := CanvasLayer.new()
+	layer.layer = 2
 	add_child(layer)
 	var ash := Ash.new()
 	ash.embers = true
@@ -180,23 +206,50 @@ func _spawn_boss() -> void:
 	boss.dmg = 45.0
 	boss.x = LANE_X[1]
 	boss.y = -120.0
+	boss_intro = 3.5
 
 
 func _update_boss(delta: float) -> void:
 	if boss.is_empty() or boss.hp <= 0:
 		return
-	# Elle s'arrête au milieu et frappe le Foyer à distance : il faut l'abattre.
-	if boss.y >= 620.0:
-		boss.y = 620.0
+	var ratio: float = boss.hp / boss.max_hp
+	# Phase 2 : elle hurle, la palissade tremble, elle change de couloir.
+	if boss_phase == 1 and ratio < 0.6:
+		boss_phase = 2
+		flash = 1.0
+		shake = 26.0
+		for i in 3:
+			palisade_hp[i] *= 0.5
+		subtitle.say("Vieux Tobin", "Elle hurle... Bouchez-vous les oreilles !", Pal.MOSS, true)
+	# Phase 3 : ses enfants se détachent d'elle, et elle avance.
+	if boss_phase == 2 and ratio < 0.25:
+		boss_phase = 3
+		flash = 0.8
+		shake = 20.0
+		for lane in 3:
+			for k in 3:
+				_spawn("coureur", lane)
+				enemies[-1].y = boss.y - k * 40
+				enemies[-1].r = 13.0
+		subtitle.say("Maëlle", "Les petits... ce sont des enfants. Ne flanche pas !", Pal.MOSS, true)
+	var hold := PALISADE_Y - (360.0 if boss_phase < 3 else 200.0)
+	if boss_phase >= 2:
+		boss_move_t -= delta
+		if boss_move_t <= 0:
+			boss_move_t = 5.0
+			boss.lane = randi() % 3
+		boss.x = move_toward(boss.x, LANE_X[boss.lane], 90.0 * delta)
+	if boss.y >= hold:
+		boss.y = hold
 		boss.atk -= delta
 		if boss.atk <= 0:
-			boss.atk = 3.0
-			GS.foyer_hp = maxf(0.0, GS.foyer_hp - (4.0 if GS.story_mode else 7.0))
+			boss.atk = 3.0 if boss_phase < 3 else 2.0
+			GS.foyer_hp = maxf(0.0, GS.foyer_hp - (4.0 if GS.story_mode else 6.0))
 			shake = 10.0
 			_burst(Vector2(360, FOYER_Y - 20), Pal.BLOOD_EMBER, 20)
 	boss_spawn_t -= delta
 	if boss_spawn_t <= 0 and boss.y > 60:
-		boss_spawn_t = 3.2
+		boss_spawn_t = 3.2 if boss_phase == 1 else 2.4
 		# La Mère-Cendre lâche ses enfants dans les couloirs voisins.
 		for lane in [0, 2]:
 			_spawn("coureur" if randf() < 0.3 else "rodeur", lane)
@@ -272,6 +325,19 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if ended:
 		return
+	if slowmo > 0:
+		slowmo -= delta / maxf(Engine.time_scale, 0.01)
+		if slowmo <= 0:
+			Engine.time_scale = 1.0
+	if boss_intro > 0:
+		boss_intro -= delta
+		boss.y += 40.0 * delta
+		elapsed += delta * 0.2
+		queue_redraw()
+		glow_layer.queue_redraw()
+		hud.size = get_viewport_rect().size
+		hud.queue_redraw()
+		return
 	elapsed += delta
 	voice_cd -= delta
 	combo_t -= delta
@@ -294,6 +360,7 @@ func _process(delta: float) -> void:
 		gate_t = randf_range(7.0, 10.0)
 
 	_update_boss(delta)
+	_update_fox(delta)
 	_update_fire(delta)
 	_update_bullets(delta)
 	_update_enemies(delta)
@@ -309,6 +376,12 @@ func _process(delta: float) -> void:
 		_end(false)
 	elif spawn_plan.is_empty() and enemies.is_empty():
 		_end(true)
+	var dm: ShaderMaterial = dark.material
+	var hpr := clampf(GS.foyer_hp / GS.foyer_max(), 0.0, 1.0)
+	dm.set_shader_parameter("foyer", Vector2(360, FOYER_Y + 40))
+	dm.set_shader_parameter("foyer_radius", 700.0 + 450.0 * hpr)
+	dm.set_shader_parameter("lantern", Vector2(player_x, PLAYER_Y))
+	dm.set_shader_parameter("flicker", 0.95 + sin(elapsed * 9.0) * 0.04 + sin(elapsed * 23.0) * 0.02)
 	queue_redraw()
 	glow_layer.queue_redraw()
 	hud.size = get_viewport_rect().size
@@ -336,13 +409,22 @@ func _update_fire(delta: float) -> void:
 		fire_t = w.interval / cadence
 		var spread: float = w.spread
 		var flame: bool = GS.weapon == "flammes"
-		for i in shots:
-			var off := (i - (shots - 1) / 2.0) * spread
+		var bl := GS.braiseuse_level()
+		var n_shots := shots + (1 if bl >= 2 else 0)
+		shot_count += 1
+		if bl >= 5 and shot_count % 12 == 0:
+			bullets.append({"p": Vector2(player_x, PLAYER_Y - 30), "v": Vector2(0, -900), "pierce": 0, "turret": false,
+				"dmg": 4.0, "life": 2.0, "flame": false, "hitset": {}, "boom": true})
+		for i in n_shots:
+			var off := (i - (n_shots - 1) / 2.0) * spread
 			var v := Vector2(off * 0.6, -w.speed)
 			if flame:
 				v = v.rotated(randf_range(-0.18, 0.18))
 			bullets.append({"p": Vector2(player_x + off, PLAYER_Y - 30), "v": v, "pierce": pierce + w.pierce, "turret": false,
-				"dmg": w.dmg * (1.0 + 0.25 * (lvl - 1)), "life": w.life, "flame": flame, "hitset": {}})
+				"dmg": w.dmg * (1.0 + 0.25 * (lvl - 1)), "life": w.life, "flame": flame, "hitset": {},
+				"burn": bl >= 3})
+			if bl >= 4:
+				bullets[-1].pierce += 1
 	var mecano := (1.4 if GS.has_relic("mecano") else 1.0) * (1.0 + 0.2 * GS.guards())
 	for lane in 3:
 		var lvl: int = GS.turrets[lane] + turret_boost
@@ -378,6 +460,16 @@ func _update_bullets(delta: float) -> void:
 			if b.p.distance_to(Vector2(e.x, e.y)) < e.r + (18.0 if b.flame else 6.0):
 				b.hitset[e.uid] = true
 				e.hp -= b.dmg
+				if b.get("burn", false):
+					e.burn = 2.0
+				if b.get("boom", false):
+					_burst(b.p, Pal.EMBER_HOT, 40)
+					shake = maxf(shake, 8.0)
+					for o in enemies:
+						if o != e and o.hp > 0 and b.p.distance_to(Vector2(o.x, o.y)) < 130:
+							o.hp -= 3.0
+							if o.hp <= 0:
+								_kill(o)
 				e.hit = 0.12
 				_burst(b.p, Pal.EMBER, 3)
 				if e.hp <= 0:
@@ -404,11 +496,17 @@ func _kill(e: Dictionary) -> void:
 	combo += 1
 	combo_t = 1.6
 	_burst(Vector2(e.x, e.y), Pal.BLOOD_EMBER, 18 if e.kind != "carcasse" else 50)
-	_burst(Vector2(e.x, e.y), Pal.ASH_LIGHT, 10)
+	# Il se désagrège en cendre qui remonte vers le ciel.
+	for i in (14 if e.kind != "carcasse" else 40):
+		sparks.append({"p": Vector2(e.x + randf_range(-e.r, e.r), e.y + randf_range(-e.r, e.r)), "v": Vector2(randf_range(-30, 30), randf_range(-90, -30)), "t": randf_range(0.8, 1.8), "c": Pal.ASH_LIGHT, "r": randf_range(2.0, 4.5), "ash": true})
 	shake = maxf(shake, 3.0 if e.kind != "carcasse" else 14.0)
 	if e.kind == "boss":
 		shake = 30.0
 		flash = 1.0
+		Engine.time_scale = 0.3
+		slowmo = 1.6
+		for i in 120:
+			sparks.append({"p": Vector2(e.x + randf_range(-e.r, e.r), e.y + randf_range(-e.r, e.r)), "v": Vector2(randf_range(-60, 60), randf_range(-160, -40)), "t": randf_range(1.5, 3.0), "c": Pal.ASH_LIGHT, "r": randf_range(2.0, 6.0), "ash": true})
 		_burst(Vector2(e.x, e.y), Pal.EMBER_HOT, 120)
 		subtitle.say("Maëlle", "Elle tombe ! ELLE TOMBE !", Pal.MOSS, true)
 		for k in 6:
@@ -437,6 +535,14 @@ func _next_echo() -> String:
 func _update_enemies(delta: float) -> void:
 	for e in enemies:
 		e.hit = maxf(0.0, e.hit - delta)
+		if e.get("burn", 0.0) > 0:
+			e.burn -= delta
+			e.hp -= 1.2 * delta
+			if randf() < 0.3:
+				sparks.append({"p": Vector2(e.x + randf_range(-e.r, e.r) * 0.6, e.y), "v": Vector2(0, -80), "t": 0.4, "c": Pal.EMBER, "r": 3.0})
+			if e.hp <= 0:
+				_kill(e)
+				continue
 		e.ph += delta * (e.speed / 18.0)
 		var lane: int = e.lane
 		if e.kind == "souffle" and e.y > 300:
@@ -507,7 +613,7 @@ func _update_spits(delta: float) -> void:
 func _update_fx(delta: float) -> void:
 	for s in sparks:
 		s.p += s.v * delta
-		s.v *= 0.92
+		s.v *= 0.99 if s.get("ash", false) else 0.92
 		s.t -= delta
 	sparks = sparks.filter(func(s): return s.t > 0)
 	for f in floaters:
@@ -539,6 +645,7 @@ func _float(p: Vector2, text: String, c: Color, size := 30) -> void:
 
 func _end(won: bool) -> void:
 	ended = true
+	Engine.time_scale = 1.0
 	var bonus: int = braises
 	GS.add_res("braise", bonus)
 	finished.emit(won, {"kills": kills, "braises": bonus, "echo": echo_line})
@@ -562,6 +669,34 @@ func _draw() -> void:
 	for i in 4:
 		var bx := 360.0 - 1.5 * LANE_W + i * LANE_W
 		draw_line(Vector2(bx, 0), Vector2(bx, H), Color(Pal.EMBER, 0.12), 3.0)
+	# Le pont : garde-fous rouillés au-dessus du vide.
+	for side in 2:
+		var ex := 52.0 if side == 0 else W - 52.0
+		var out := -1.0 if side == 0 else 1.0
+		draw_rect(Rect2(ex if side == 1 else -20, -20, 72, H + 40), Color(0, 0, 0, 0.9))
+		draw_line(Vector2(ex, 0), Vector2(ex, H), Pal.RUST, 6.0)
+		var y := 0.0
+		while y < H:
+			draw_line(Vector2(ex, y), Vector2(ex + out * 14, y + 8), Pal.RUST, 3.0)
+			y += 64.0
+	# Épaves de voitures abandonnées sur le pont.
+	for wk in wrecks:
+		var wx := 82.0 if wk.side == 0 else W - 82.0
+		draw_set_transform(Vector2(wx, wk.y), wk.rot)
+		draw_rect(Rect2(-wk.w / 2, -40, wk.w, 80), Color(Pal.CHAR, 0.95))
+		draw_rect(Rect2(-wk.w / 2 + 5, -22, wk.w - 10, 22), Color(Pal.STEEL, 0.35))
+		draw_set_transform(Vector2.ZERO, 0.0)
+	# Horizon : la ville morte, d'où ils descendent.
+	var sx := 0.0
+	var bk := 0
+	while sx < W:
+		var bw := 30.0 + fmod(bk * 41.0, 60.0)
+		var bh := 40.0 + fmod(bk * 67.0, 110.0)
+		draw_rect(Rect2(sx, 0, bw - 4, bh), Color(0.05, 0.045, 0.05))
+		if bk % 3 == 0:
+			draw_rect(Rect2(sx + bw * 0.4, bh - 30, 5, 7), Color(Pal.EMBER, 0.5 + 0.3 * sin(elapsed * 2.0 + bk)))
+		sx += bw
+		bk += 1
 	# Palissades.
 	for lane in 3:
 		if palisade_hp[lane] > 0:
@@ -582,9 +717,6 @@ func _draw() -> void:
 	# Calcinés.
 	for e in enemies:
 		_draw_calcine(e)
-	# Les Calcinés sortent du noir.
-	for i in 24:
-		draw_rect(Rect2(-20, i * 26.0 - 20, W + 40, 27), Color(0, 0, 0, 0.88 * pow(1.0 - i / 24.0, 1.6)))
 	# Tourelles.
 	for lane in 3:
 		var lvl: int = GS.turrets[lane] + turret_boost
@@ -594,7 +726,8 @@ func _draw() -> void:
 				draw_circle(Vector2(LANE_X[lane], TURRET_Y - 12), 26, Color(0.7, 0.85, 1.0, 0.35))
 	# Foyer.
 	_draw_foyer(Vector2(360, FOYER_Y + 40))
-	# Veilleur.
+	# Veilleur et Braise.
+	_draw_fox_night(Vector2(fox_x, PLAYER_Y + 40))
 	_draw_veilleur(Vector2(player_x, PLAYER_Y))
 	# Projectiles et étincelles.
 	for b in bullets:
@@ -621,6 +754,7 @@ func _draw_glow() -> void:
 	var fr := (380.0 + 120.0 * hp_ratio) * fl
 	glow_layer.draw_texture_rect(big_glow, Rect2(360 - fr, FOYER_Y + 40 - fr, fr * 2, fr * 2), false, Color(Pal.EMBER, 0.55 * (0.4 + 0.6 * hp_ratio)))
 	glow_layer.draw_texture_rect(glow_tex, Rect2(player_x - 70, PLAYER_Y - 70, 140, 140), false, Color(Pal.EMBER, 0.35))
+	glow_layer.draw_texture_rect(glow_tex, Rect2(fox_x - 60, PLAYER_Y - 20, 120, 120), false, Color(Pal.EMBER_HOT, 0.2 + 0.5 * GS.fox_glow))
 	for b in bullets:
 		glow_layer.draw_texture_rect(glow_tex, Rect2(b.p - Vector2(18, 18), Vector2(36, 36)), false, Color(Pal.EMBER if not b.turret else Pal.MOSS, 0.5))
 	for e in enemies:
@@ -747,8 +881,16 @@ func _draw_hud() -> void:
 	hud.draw_string(font, Vector2(30, 124), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(Pal.BONE, 0.7))
 	var left := spawn_plan.size() + enemies.size()
 	hud.draw_string(font, Vector2(470, 88), "%d CALCINÉS" % left, HORIZONTAL_ALIGNMENT_RIGHT, 220, 22, Color(Pal.BONE, 0.7))
+	if boss_intro > 0:
+		var a := clampf(minf(3.5 - boss_intro, boss_intro) * 1.5, 0.0, 1.0)
+		var sz := hud.size
+		hud.draw_rect(Rect2(0, 0, sz.x, 110 * a), Color.BLACK)
+		hud.draw_rect(Rect2(0, sz.y - 110 * a, sz.x, 110 * a), Color.BLACK)
+		hud.draw_string(font, Vector2(0, sz.y * 0.46), "LA MÈRE-CENDRE", HORIZONTAL_ALIGNMENT_CENTER, sz.x, 64, Color(Pal.BLOOD_EMBER, a))
+		hud.draw_string(font, Vector2(0, sz.y * 0.46 + 52), "Elle porte les enfants que la cendre a pris.", HORIZONTAL_ALIGNMENT_CENTER, sz.x, 26, Color(Pal.BONE, a * 0.85))
+		return
 	if not boss.is_empty() and boss.hp > 0:
-		hud.draw_string(font, Vector2(0, 175), "LA MÈRE-CENDRE", HORIZONTAL_ALIGNMENT_CENTER, W, 30, Pal.BLOOD_EMBER)
+		hud.draw_string(font, Vector2(0, 175), "LA MÈRE-CENDRE" + ["", "", " · II", " · III"][boss_phase], HORIZONTAL_ALIGNMENT_CENTER, W, 30, Pal.BLOOD_EMBER)
 		hud.draw_rect(Rect2(110, 190, 500, 16), Color(Pal.CHAR, 0.9))
 		hud.draw_rect(Rect2(110, 190, 500 * boss.hp / boss.max_hp, 16), Pal.BLOOD_EMBER)
 	if combo >= 5:
@@ -757,3 +899,38 @@ func _draw_hud() -> void:
 		var a := clampf(3.0 - elapsed, 0.0, 1.0)
 		hud.draw_string(font, Vector2(0, 560), "NUIT %d" % GS.night, HORIZONTAL_ALIGNMENT_CENTER, W, 96, Color(Pal.BONE, a))
 		hud.draw_string(font, Vector2(0, 620), "Glisse ton doigt pour bouger. Traverse les portes de braise.", HORIZONTAL_ALIGNMENT_CENTER, W, 24, Color(Pal.BONE, a * 0.8))
+
+
+# ---------------------------------------------------------------- Braise, le renard
+
+func _update_fox(delta: float) -> void:
+	fox_bite -= delta
+	fox_ph += delta * 10.0
+	# Il chasse le Calciné le plus proche du Foyer.
+	var prey = null
+	for e in enemies:
+		if e.hp > 0 and e.y > PALISADE_Y - 260 and (prey == null or e.y > prey.y):
+			prey = e
+	var tx := player_x - 70.0 if prey == null else float(prey.x)
+	fox_x = move_toward(fox_x, clampf(tx, 70.0, W - 70.0), (420.0 * (0.4 + 0.6 * GS.fox_glow)) * delta)
+	if prey != null and absf(prey.x - fox_x) < 40 and fox_bite <= 0 and GS.fox_glow > 0.15:
+		fox_bite = 1.1
+		prey.hp -= 1.5 + 1.5 * GS.fox_glow
+		prey.hit = 0.15
+		GS.fox_glow = maxf(0.15, GS.fox_glow - 0.03)
+		_burst(Vector2(prey.x, prey.y + prey.r), Pal.EMBER_HOT, 10)
+		if prey.hp <= 0:
+			_kill(prey)
+
+
+func _draw_fox_night(p: Vector2) -> void:
+	var fur := Pal.EMBER.lerp(Pal.ASH_LIGHT, 1.0 - GS.fox_glow)
+	var bob := sin(fox_ph) * 2.0
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-12, 2), p + Vector2(-30, 10 + sin(elapsed * 5.0) * 5), p + Vector2(-12, 10)]), fur)
+	draw_set_transform(p + Vector2(0, bob), 0.0, Vector2(1.5, 0.8))
+	draw_circle(Vector2.ZERO, 11, fur)
+	draw_set_transform(Vector2.ZERO, 0.0)
+	var h := p + Vector2(0, -12 + bob)
+	draw_circle(h, 8, fur)
+	draw_colored_polygon(PackedVector2Array([h + Vector2(-7, -3), h + Vector2(-6, -14), h + Vector2(-1, -6)]), fur)
+	draw_colored_polygon(PackedVector2Array([h + Vector2(1, -6), h + Vector2(6, -14), h + Vector2(7, -3)]), fur)

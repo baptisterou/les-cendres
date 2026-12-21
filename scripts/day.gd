@@ -38,6 +38,12 @@ var voice_cd := 4.0
 var cold_warned := false
 var full_warned := false
 var paused := false
+var fox := {"p": Vector2.ZERO, "ph": 0.0, "sniff": 0.0, "target": null, "yip": 6.0}
+var steps: Array = []
+var last_step := Vector2.ZERO
+var ground: ColorRect
+var dark: ColorRect
+var fog: ColorRect
 var follower := {}  # compagnon à escorter
 var banner := ""
 var banner_t := 0.0
@@ -72,11 +78,31 @@ func _ready() -> void:
 
 	modulate_node = CanvasModulate.new()
 	add_child(modulate_node)
+	var noise := Pal.noise_tex(256, 0.012, GS.world_seed % 1000)
+	ground = Pal.shader_rect("res://shaders/ground.gdshader", {"noise": noise, "center": CENTER, "moss_radius": GS.light_radius() * clampf(0.25 + GS.moss * 1.2, 0.0, 1.0)})
+	ground.size = Vector2(WORLD, WORLD)
+	ground.z_index = -10
+	add_child(ground)
+	dark = Pal.shader_rect("res://shaders/light.gdshader", {"foyer": CENTER, "foyer_radius": GS.light_radius() * 1.3})
+	dark.size = Vector2(WORLD, WORLD)
+	dark.z_index = 4
+	add_child(dark)
+	var em := Pal.embers(50, 35.0)
+	em.position = CENTER + Vector2(0, -10)
+	em.z_index = 6
+	add_child(em)
+	var fog_layer := CanvasLayer.new()
+	fog_layer.layer = 1
+	add_child(fog_layer)
+	fog = Pal.shader_rect("res://shaders/fog.gdshader", {"noise": Pal.noise_tex(256, 0.008, 3), "density": 0.18})
+	fog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fog_layer.add_child(fog)
 	glow_layer = Node2D.new()
 	glow_layer.material = Pal.add_material()
 	glow_layer.z_index = 5
 	glow_layer.draw.connect(_draw_glow)
 	add_child(glow_layer)
+	fox.p = player + Vector2(-50, 30)
 	cam = Camera2D.new()
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 6.0
@@ -85,6 +111,7 @@ func _ready() -> void:
 	cam.make_current()
 
 	var layer := CanvasLayer.new()
+	layer.layer = 2
 	add_child(layer)
 	layer.add_child(Ash.new())
 	hud = Control.new()
@@ -241,12 +268,15 @@ func _refresh_ui() -> void:
 			, 22)
 			b.custom_minimum_size = Vector2(0, 92)
 			build_box.add_child(b)
-			_add_build("Améliorer %s (dégâts +25 %%)" % w.name, GS.weapon_upgrade_cost(wid), func():
+			var up_label := "Améliorer %s (dégâts +25 %%)" % w.name
+			if wid == "braiseuse":
+				up_label = "Nourrir la Braiseuse : " + GS.BRAISEUSE_LEVELS.get(lvl + 1, "dégâts +25 %")
+			_add_build(up_label, GS.weapon_upgrade_cost(wid), func():
 				if GS.pay(GS.weapon_upgrade_cost(wid)):
 					GS.weapons[wid] += 1
 					GS.quest_notify("build", {"what": "upgrade"})
 			)
-		else:
+		elif not w.get("story", false):
 			_add_build("Fabriquer : %s" % w.name, w.cost, func():
 				if GS.pay(w.cost):
 					GS.weapons[wid] = 1
@@ -328,6 +358,7 @@ func _process(delta: float) -> void:
 	player = player.clamp(Vector2(60, 60), Vector2(WORLD - 60, WORLD - 60))
 	cam.position = player
 
+	_update_fox(delta)
 	_update_harvest(delta)
 	_update_cold(delta)
 	_update_agents(delta)
@@ -343,7 +374,19 @@ func _process(delta: float) -> void:
 	floaters = floaters.filter(func(f): return f.t > 0)
 
 	var dusk := clampf(1.0 - time_left / DAY_LEN, 0.0, 1.0)
-	modulate_node.color = Color(1, 1, 1).lerp(Color(0.5, 0.45, 0.6), dusk * dusk)
+	modulate_node.color = Color(1, 0.98, 0.96).lerp(Color(0.75, 0.7, 0.85), dusk * dusk)
+	if player.distance_to(last_step) > 26:
+		last_step = player
+		steps.append({"p": player + Vector2(6 * (1 if steps.size() % 2 == 0 else -1), 22), "a": facing.angle()})
+		if steps.size() > 50:
+			steps.pop_front()
+	var dm: ShaderMaterial = dark.material
+	dm.set_shader_parameter("lantern", player)
+	dm.set_shader_parameter("fox", fox.p)
+	dm.set_shader_parameter("fox_radius", 60.0 + 200.0 * GS.fox_glow)
+	dm.set_shader_parameter("darkness", 0.22 + 0.5 * dusk * dusk)
+	dm.set_shader_parameter("flicker", 0.96 + sin(t * 9.0) * 0.03 + sin(t * 23.0) * 0.015)
+	(fog.material as ShaderMaterial).set_shader_parameter("offset", player / 900.0)
 	if time_left <= 0:
 		_end_day()
 	queue_redraw()
@@ -457,17 +500,16 @@ func _update_beacon() -> void:
 # ---------------------------------------------------------------- dessin
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, WORLD, WORLD), Pal.ASH_DARK)
-	var view := Rect2(player - Vector2(600, 900), Vector2(1200, 1800))
-	for d in decor:
-		if view.has_point(d.p):
-			draw_circle(d.p, d.r, Color(Pal.ASH.r + d.c, Pal.ASH.g + d.c, Pal.ASH.b + d.c, 0.35))
+	var view := Rect2(player - Vector2(600, 1000), Vector2(1200, 2000))
 	var lr := GS.light_radius()
-	draw_circle(CENTER, lr, Color(Pal.ASH, 0.35))
-	for m in moss_spots:
-		draw_circle(m.p, m.r, Color(Pal.MOSS_DARK, 0.7))
-		draw_circle(m.p + Vector2(3, -3), m.r * 0.55, Color(Pal.MOSS, 0.55))
 	_draw_light_ring(lr)
+	# Traces de pas dans la cendre.
+	for i in steps.size():
+		var s: Dictionary = steps[i]
+		var a := 0.28 * float(i) / steps.size()
+		draw_set_transform(s.p, s.a, Vector2(1.0, 0.55))
+		draw_circle(Vector2.ZERO, 6, Color(0, 0, 0, a))
+		draw_set_transform(Vector2.ZERO, 0.0)
 	for r in ruins:
 		if view.grow(200).has_point(r.p):
 			_draw_ruin(r)
@@ -487,6 +529,7 @@ func _draw() -> void:
 			_draw_person(follower.p, Pal.MOSS, 0.75, Vector2.DOWN, t * 8.0)
 	for a in agents:
 		_draw_person(a.p, Pal.MOSS, 0.8, Vector2.DOWN, a.p.x)
+	_draw_fox(fox.p, fox.ph, GS.fox_glow)
 	_draw_person(player, Pal.BONE, 1.0, facing, walk_ph)
 	if harvest_node != null:
 		draw_arc(harvest_node.p, 60, -PI / 2, -PI / 2 + TAU * harvest_t / 0.45, 32, Pal.EMBER_HOT, 5.0)
@@ -519,8 +562,15 @@ func _draw_ruin(r: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0)
 
 
+func _shadow(p: Vector2, w: float) -> void:
+	draw_set_transform(p, 0.0, Vector2(1.0, 0.4))
+	draw_circle(Vector2.ZERO, w, Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO, 0.0)
+
+
 func _draw_node(n: Dictionary) -> void:
 	var p: Vector2 = n.p
+	_shadow(p + Vector2(8, 26), 34)
 	var s: float = 0.6 + 0.4 * float(n.amt) / n.max
 	match n.kind:
 		"ferraille":
@@ -597,6 +647,10 @@ func _draw_base() -> void:
 
 func _draw_person(p: Vector2, c: Color, sc: float, dir: Vector2, ph: float) -> void:
 	var bob := sin(ph) * 3.0
+	_shadow(p + Vector2(6, 22) * sc, 20 * sc)
+	# Écharpe qui flotte au vent.
+	var wind := Vector2(-1.0, 0.2).rotated(sin(t * 2.0 + ph) * 0.3)
+	draw_line(p + Vector2(4, -8) * sc, p + (Vector2(4, -8) + wind * 26) * sc, Color(Pal.BLOOD_EMBER, 0.9), 5 * sc)
 	var body := PackedVector2Array([p + Vector2(-18, 22) * sc, p + Vector2(-10, -12) * sc, p + Vector2(10, -12) * sc, p + Vector2(18, 22) * sc])
 	draw_colored_polygon(body, c)
 	draw_circle(p + Vector2(0, -20 + bob) * sc, 11 * sc, c)
@@ -609,6 +663,12 @@ func _draw_glow() -> void:
 	glow_layer.draw_texture_rect(big_glow, Rect2(CENTER - Vector2(lr, lr), Vector2(lr, lr) * 2), false, Color(Pal.EMBER, 0.38))
 	glow_layer.draw_texture_rect(glow_tex, Rect2(CENTER - Vector2(120, 140), Vector2(240, 240)), false, Color(Pal.EMBER_HOT, 0.7))
 	glow_layer.draw_texture_rect(glow_tex, Rect2(player - Vector2(60, 60), Vector2(120, 120)), false, Color(Pal.EMBER, 0.25))
+	var fg := 0.2 + 0.6 * GS.fox_glow
+	glow_layer.draw_texture_rect(glow_tex, Rect2(fox.p - Vector2(70, 70), Vector2(140, 140)), false, Color(Pal.EMBER_HOT, fg * (0.85 + 0.15 * sin(t * 5.0))))
+	if fox.target != null:
+		var tp: Vector2 = fox.target
+		var k := fmod(t, 1.2) / 1.2
+		glow_layer.draw_texture_rect(glow_tex, Rect2(tp - Vector2(40, 40) * (1 + k), Vector2(80, 80) * (1 + k)), false, Color(Pal.EMBER_HOT, 0.5 * (1.0 - k)))
 	var view := Rect2(player - Vector2(600, 900), Vector2(1200, 1800))
 	for n in nodes:
 		if n.kind == "braise" and n.amt > 0 and view.has_point(n.p):
@@ -797,3 +857,60 @@ func _draw_target_arrow(font: Font, sz: Vector2, target: Variant, c: Color) -> v
 	var p := sz / 2 + dir * minf(sz.x, sz.y) * 0.42
 	hud.draw_colored_polygon(PackedVector2Array([p + dir * 24, p + dir.orthogonal() * 15, p - dir.orthogonal() * 15]), c)
 	hud.draw_string(font, p + Vector2(-100, 46), "%dm" % int(to.length() / 10), HORIZONTAL_ALIGNMENT_CENTER, 200, 20, c)
+
+
+# ---------------------------------------------------------------- Braise, le renard
+
+func _update_fox(delta: float) -> void:
+	var target := player + Vector2(-45, 35)
+	var speed := 300.0 * (0.4 + 0.6 * GS.fox_glow)
+	if fox.p.distance_to(target) > 30:
+		fox.p = fox.p.move_toward(target, speed * delta)
+		fox.ph += delta * 12.0
+	# La cendre éteint sa fourrure hors de la lumière ; le Foyer la ranime.
+	if fox.p.distance_to(CENTER) > GS.light_radius():
+		GS.fox_glow = maxf(0.15, GS.fox_glow - delta / 90.0)
+	elif fox.p.distance_to(CENTER) < DEPOSIT_R * 1.3:
+		GS.fox_glow = minf(1.0, GS.fox_glow + delta / 4.0)
+	# Il flaire la ressource la plus proche, en priorité les braises.
+	fox.sniff -= delta
+	if fox.sniff <= 0:
+		fox.sniff = 1.5
+		fox.target = null
+		var bd := 650.0 * (0.5 + 0.5 * GS.fox_glow)
+		for n in nodes:
+			if n.amt <= 0:
+				continue
+			var d := player.distance_to(n.p) * (0.6 if n.kind == "braise" else 1.0)
+			if d < bd and d > 90:
+				bd = d
+				fox.target = n.p
+	fox.yip -= delta
+	if fox.yip <= 0 and fox.target != null and voice_cd <= 0:
+		fox.yip = 25.0
+		subtitle.say("Braise", "* le renard tend le museau et jappe *", Pal.EMBER_HOT)
+	if GS.fox_glow < 0.3 and fox.yip <= 0:
+		fox.yip = 30.0
+		subtitle.say("Maëlle", "La lueur de Braise faiblit. Ramène-le au feu.", Pal.MOSS)
+
+
+func _draw_fox(p: Vector2, ph: float, glow: float) -> void:
+	var fur := Pal.EMBER.lerp(Pal.ASH_LIGHT, 1.0 - glow)
+	var bob := sin(ph) * 2.0
+	_shadow(p + Vector2(4, 14), 18)
+	# Queue en panache, qui ondule.
+	var tail := PackedVector2Array([p + Vector2(-14, 2), p + Vector2(-34, -6 + sin(t * 4.0) * 6), p + Vector2(-40, 4 + sin(t * 4.0) * 6), p + Vector2(-16, 8)])
+	draw_colored_polygon(tail, fur)
+	draw_circle(p + Vector2(-38, 1 + sin(t * 4.0) * 6), 4, Pal.BONE)
+	# Corps et tête.
+	draw_set_transform(p + Vector2(0, bob), 0.0, Vector2(1.5, 0.8))
+	draw_circle(Vector2.ZERO, 11, fur)
+	draw_set_transform(Vector2.ZERO, 0.0)
+	var h := p + Vector2(16, -6 + bob)
+	draw_circle(h, 8, fur)
+	draw_colored_polygon(PackedVector2Array([h + Vector2(-5, -5), h + Vector2(-2, -15), h + Vector2(1, -5)]), fur)
+	draw_colored_polygon(PackedVector2Array([h + Vector2(1, -5), h + Vector2(5, -14), h + Vector2(7, -3)]), fur)
+	draw_colored_polygon(PackedVector2Array([h + Vector2(5, -2), h + Vector2(14, 2), h + Vector2(5, 4)]), fur)
+	draw_circle(h + Vector2(3, -2), 1.6, Pal.CHAR)
+	for k in 4:
+		draw_line(p + Vector2(-8 + k * 6, 6 + bob), p + Vector2(-8 + k * 6 + sin(ph + k) * 3, 15), fur, 3)
