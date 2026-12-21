@@ -44,6 +44,7 @@ var owned_skins := ["player"]
 var skin := "player"
 var wanted := 0
 var wanted_t := 0.0
+var heat := 0.0  # petites bêtises : la police ne vient que si ça s'accumule
 var busted_t := 0.0
 var clock := 0.33
 var day := 1
@@ -497,7 +498,7 @@ func _action() -> void:
 				# On sort le conducteur : la police n'aime pas ça.
 				c.ai = false
 				c.v = 0.0
-				_add_wanted(1)
+				_add_heat(0.7)
 				subtitle.say("Conducteur", ["Hé ! C'est ma voiture !", "Au voleur !", "Mais vous êtes fou ?!"][randi() % 3], Color("ff8a6a"))
 			c.owner = "free" if typeof(c.owner) != TYPE_STRING else c.owner
 			in_car = c
@@ -824,8 +825,7 @@ func _update_cars(delta: float) -> void:
 							o.v = c.v * 0.5
 							o.a = c.a
 							sfx.play("horn", -8.0, randf_range(0.9, 1.1), 0.6)
-							if randf() < 0.3:
-								_add_wanted(1)
+							_add_heat(0.3)
 						if o.suspect and c == in_car:
 							o.hp -= rel * 0.06
 							_burst(o.p, Color("ffd23a"), 14)
@@ -1007,8 +1007,7 @@ func _update_peds(delta: float) -> void:
 			pd.down = 6.0
 			sfx.play("hit", -4.0)
 			_burst(pd.p, Color("ffffff"), 8)
-			if randf() < 0.6:
-				_add_wanted(1)
+			_add_heat(0.55)
 
 
 func _perim(r: Rect2, s: float) -> Vector2:
@@ -1028,6 +1027,20 @@ func _perim(r: Rect2, s: float) -> Vector2:
 
 # ---------------------------------------------------------------- police
 
+func _add_heat(h: float) -> void:
+	if job == "policier":
+		return
+	if wanted > 0:
+		wanted_t = 0.0
+		return
+	heat += h
+	if heat >= 1.0:
+		heat = 0.0
+		_add_wanted(1)
+	elif heat > 0.5:
+		_notify("Attention, les gens appellent la police...")
+
+
 func _add_wanted(n: int) -> void:
 	if job == "policier":
 		return
@@ -1043,6 +1056,7 @@ func _update_police(delta: float) -> void:
 	for c in cars:
 		if c.cop:
 			cops.append(c)
+	heat = maxf(0.0, heat - delta * 0.04)
 	if wanted == 0:
 		for c in cops:
 			if c.p.distance_to(player) > 1200:
@@ -1051,8 +1065,8 @@ func _update_police(delta: float) -> void:
 				c.v = move_toward(c.v, 0.0, 300 * delta)
 		busted_t = 0.0
 		return
-	var want := mini(wanted + 1, 5)
-	if cops.size() < want and randf() < delta * 1.5:
+	var want := wanted
+	if cops.size() < want and randf() < delta * 0.6:
 		var p := _road_point(player, 900, 1300)
 		var cop := _make_car(p, (player - p).angle(), "police", 0, "cop")
 		cop.cop = true
@@ -1061,15 +1075,15 @@ func _update_police(delta: float) -> void:
 	for c in cops:
 		var to: Vector2 = player - c.p
 		var d := to.length()
-		if d < 1100:
+		if d < 750:
 			seen = true
-		_chase_drive(c, to.normalized(), delta, 0.92 + wanted * 0.04)
-		if d > 3200:
+		_chase_drive(c, to.normalized(), delta, 0.82 + wanted * 0.03)
+		if d > 2600:
 			cars.erase(c)
 	# Perdre la police : rester hors de vue.
 	if not seen:
 		wanted_t += delta
-		if wanted_t > 9.0:
+		if wanted_t > 4.5:
 			wanted -= 1
 			wanted_t = 0.0
 			if wanted == 0:
@@ -1079,10 +1093,10 @@ func _update_police(delta: float) -> void:
 	# Arrestation : quand on est coincé tout près d'une voiture de police.
 	var caught := false
 	for c in cops:
-		if c.p.distance_to(player) < 110 and (in_car == null or absf(in_car.v) < 60):
+		if c.p.distance_to(player) < 95 and (in_car == null or absf(in_car.v) < 40):
 			caught = true
 	busted_t = busted_t + delta if caught else maxf(0.0, busted_t - delta)
-	if busted_t > 2.0:
+	if busted_t > 2.5:
 		_busted()
 
 
@@ -1405,7 +1419,7 @@ func _update_job(delta: float) -> void:
 			elif in_car == tc:
 				if not task.has("taken"):
 					task.taken = true
-					_add_wanted(2)
+					_add_wanted(1)
 					var b3 := _nearest_poi("planque", player, 20)
 					task.p = _poi_door(b3) if b3.x != 9999 else block_center(Vector2i(-6, -5))
 				elif player.distance_to(task.p) < 200 and _stopped():
@@ -1420,7 +1434,7 @@ func _update_job(delta: float) -> void:
 					task.hold += delta
 					if task.hold > 4.0:
 						task.loot = true
-						_add_wanted(3)
+						_add_wanted(2)
 						_notify("La caisse est à toi ! Sème la police et rentre à la planque.")
 						var b4 := _nearest_poi("planque", player, 20)
 						task.p = _poi_door(b4) if b4.x != 9999 else block_center(Vector2i(-6, -5))
@@ -2074,7 +2088,7 @@ func _draw_hud() -> void:
 			for k in 10:
 				var r := 16.0 if k % 2 == 0 else 7.0
 				pts.append(c + Vector2.UP.rotated(k * PI / 5) * r)
-			hud.draw_colored_polygon(pts, Color("ffd35a") if i < wanted else Color(1, 1, 1, 0.2))
+			hud.draw_colored_polygon(pts, (Color("ffd35a") if wanted_t < 0.3 or fmod(t * 4.0, 1.0) < 0.6 else Color(1, 1, 1, 0.55)) if i < wanted else Color(1, 1, 1, 0.2))
 	if energy < 40:
 		hud.draw_rect(Rect2(24, 86, 160, 10), Color(0, 0, 0, 0.5))
 		hud.draw_rect(Rect2(24, 86, 1.6 * energy, 10), Color("ffb45a"))
