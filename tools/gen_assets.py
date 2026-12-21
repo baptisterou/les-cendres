@@ -48,26 +48,26 @@ def tex_asphalt():
     s = 512
     n = tile_noise(s, 8, 5, 1)
     grain = np.random.default_rng(2).random((s, s))
-    base = np.array([58, 56, 60]) + (n[..., None] - 0.5) * 30 + (grain[..., None] - 0.5) * 22
+    base = np.array([104, 101, 108]) + (n[..., None] - 0.5) * 26 + (grain[..., None] - 0.5) * 16
     img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
     from PIL import ImageDraw
     d = ImageDraw.Draw(img)
     rng = random.Random(3)
-    for _ in range(14):  # fissures
+    for _ in range(5):  # fissures
         x, y = rng.random() * s, rng.random() * s
         for _ in range(rng.randint(6, 14)):
             nx, ny = x + rng.uniform(-30, 30), y + rng.uniform(-30, 30)
             for ox in (-s, 0, s):
                 for oy in (-s, 0, s):
-                    d.line((x + ox, y + oy, nx + ox, ny + oy), fill=(34, 32, 35), width=2)
+                    d.line((x + ox, y + oy, nx + ox, ny + oy), fill=(78, 75, 80), width=2)
             x, y = nx, ny
-    for _ in range(6):  # taches d'huile
-        x, y, r = rng.random() * s, rng.random() * s, rng.uniform(15, 40)
-        d.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=(44, 42, 48))
+    for _ in range(3):  # taches d'huile
+        x, y, r = rng.random() * s, rng.random() * s, rng.uniform(15, 30)
+        d.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=(92, 89, 96))
     for _ in range(40):  # herbes dans les fissures
         x, y = rng.random() * s, rng.random() * s
         for k in range(5):
-            d.line((x, y, x + rng.uniform(-6, 6), y - rng.uniform(4, 10)), fill=(86, 140, 70), width=2)
+            d.line((x, y, x + rng.uniform(-6, 6), y - rng.uniform(4, 10)), fill=rng.choice([(110, 170, 80), (130, 190, 90), (90, 150, 70)]), width=2)
     img.filter(ImageFilter.GaussianBlur(0.6)).save(OUT / "asphalt.png")
 
 

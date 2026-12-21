@@ -301,7 +301,7 @@ func _t(name: String) -> Texture2D:
 func _draw() -> void:
 	var o := origin()
 	var full := Rect2(o - Vector2(ROAD / 2, ROAD / 2), Vector2(BLOCK * SIZE, BLOCK * SIZE))
-	draw_texture_rect(_t("asphalt"), full, true, Color(1.3, 1.25, 1.2))
+	draw_texture_rect(_t("asphalt"), full, true)
 	for i in SIZE:
 		for j in SIZE:
 			_draw_block(cx * SIZE + i, cy * SIZE + j)
@@ -309,6 +309,10 @@ func _draw() -> void:
 		if w.size.x > 0:
 			draw_texture_rect(_t("water"), w, true)
 			draw_rect(w, Color(1, 1, 1, 0.08), false, 4.0)
+	for b in buildings:
+		# Occlusion douce au pied des murs.
+		draw_rect(b.r.grow(16), Color(0.05, 0.07, 0.1, 0.07))
+		draw_rect(b.r.grow(8), Color(0.05, 0.07, 0.1, 0.09))
 	for b in buildings:
 		_draw_building_shadow(b)
 	for s in sprites:
@@ -370,13 +374,7 @@ func _draw_block(bx: int, by: int) -> void:
 	# Passages piétons aux carrefours.
 	for k in 6:
 		draw_rect(Rect2(lot.position.x - ROAD / 2 + 14 + k * 24, lot.position.y - 22, 14, 18), Color(0.95, 0.93, 0.88, 0.75))
-	# Herbe qui perce le bitume, flaques.
-	for k in r.randi_range(1, 4):
-		var p := Vector2(bx * BLOCK + r.randf_range(-60, 60), lot.position.y + r.randf() * lot.size.y)
-		if r.randf() < 0.5:
-			p = Vector2(lot.position.x + r.randf() * lot.size.x, by * BLOCK + r.randf_range(-60, 60))
-		var t := _t("puddle%d" % (r.randi() % 3)) if r.randf() < 0.5 else _t("bush_%d" % (r.randi() % 5))
-		draw_texture_rect(t, Rect2(p - t.get_size() * 0.25, t.get_size() * 0.5), false, Color(1, 1, 1, 0.85))
+	pass
 
 
 func _draw_building_shadow(b: Dictionary) -> void:
@@ -435,8 +433,12 @@ func _draw_building(b: Dictionary) -> void:
 		top.draw_rect(Rect2(chp + Vector2(4, 4), Vector2(18, 18)), Color(0, 0, 0, 0.3))
 		top.draw_rect(Rect2(chp, Vector2(18, 18)), Color("a0624a"))
 		top.draw_rect(Rect2(chp + Vector2(3, 3), Vector2(12, 12)), Color("3a2a26"))
-	top.draw_rect(roof, Color(0, 0, 0, 0.25), false, 5.0)
-	top.draw_rect(Rect2(roof.position, Vector2(roof.size.x, 5)), Color(1, 1, 1, 0.15))
+	# Arêtes : lumière en haut à gauche, ombre en bas à droite.
+	top.draw_rect(Rect2(roof.position, Vector2(roof.size.x, 4)), Color(1, 0.97, 0.88, 0.35))
+	top.draw_rect(Rect2(roof.position, Vector2(4, roof.size.y)), Color(1, 0.97, 0.88, 0.25))
+	top.draw_rect(Rect2(roof.position + Vector2(0, roof.size.y - 5), Vector2(roof.size.x, 5)), Color(0.05, 0.04, 0.1, 0.35))
+	top.draw_rect(Rect2(roof.position + Vector2(roof.size.x - 5, 0), Vector2(5, roof.size.y)), Color(0.05, 0.04, 0.1, 0.3))
+	top.draw_rect(roof, Color(0.08, 0.06, 0.1, 0.5), false, 2.0)
 	if b.ruin:
 		# Toit effondré : trou, gravats, arbre qui pousse dedans.
 		var hc := roof.position + Vector2(rr.randf_range(0.3, 0.7) * roof.size.x, rr.randf_range(0.3, 0.7) * roof.size.y)

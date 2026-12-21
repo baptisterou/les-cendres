@@ -16,7 +16,7 @@ var current: Node
 var mods := {}
 var fade: ColorRect
 var post: ColorRect
-const POST_DEFAULT := {"vignette": 0.42, "grain": 0.035, "warmth": 1.0, "aberration": 0.0012}
+const POST_DEFAULT := {"vignette": 0.42, "grain": 0.035, "warmth": 1.0, "aberration": 0.0012, "saturation": 1.08}
 
 
 func _ready() -> void:

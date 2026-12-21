@@ -58,11 +58,11 @@ const INV_NAMES := {"ferraille": "ferraille", "braise": "braise", "vivres": "viv
 const MAIN_TITLES := ["Le réveil", "Le garage de Joss", "L'hôpital assiégé", "Retour au Foyer", "Une voix dans la radio", "Le péage de la Milice", "Fin du chapitre"]
 const MAIN := [
 	{"goal": "Écoute Maëlle, au Foyer", "at": Vector2i(0, 0)},
-	{"goal": "Prends le buggy et rejoins le garage de Joss", "at": Vector2i(5, -3)},
-	{"goal": "Des survivants sont piégés à l'hôpital Saint-Brasier", "at": Vector2i(-3, -12)},
-	{"goal": "Rapporte la nouvelle au Foyer", "at": Vector2i(0, 0)},
-	{"goal": "Le relais de l'Aube capte une voix. Va l'écouter", "at": Vector2i(-7, 6)},
-	{"goal": "La Milice tient le Bastion. Négocie... ou pas", "at": Vector2i(11, 9)},
+	{"goal": "Va au garage de Joss", "at": Vector2i(5, -3)},
+	{"goal": "Sauve les survivants de l'hôpital", "at": Vector2i(-3, -12)},
+	{"goal": "Rentre au Foyer", "at": Vector2i(0, 0)},
+	{"goal": "Écoute le relais radio", "at": Vector2i(-7, 6)},
+	{"goal": "Affronte la Milice au Bastion", "at": Vector2i(11, 9)},
 	{"goal": "Chapitre 1 terminé. Grisaille t'appartient", "at": Vector2i(999, 999)},
 ]
 
@@ -109,6 +109,9 @@ var district_t := 0.0
 var banner := {"title": "", "sub": "", "t": 0.0}
 var paused := false
 var intro_done := false
+var tut := 0                # étape du début guidé (4 = terminé)
+var tut_walk := 0.0
+var buggy = null
 var tracked := "main"         # mission suivie : "main" ou id d'une quête
 var journal: PanelContainer
 var journal_btn: Button
@@ -123,6 +126,7 @@ var cam: Camera2D
 var ents: Node2D
 var marks: Node2D
 var sfx: Node
+var clouds: ColorRect
 var glow: Node2D
 var sky: CanvasModulate
 var hud: Control
@@ -136,7 +140,7 @@ var action_target = null
 
 ## Étalonnage plus lumineux que le reste du jeu : Grisaille est une ville où la vie revient.
 func post_params() -> Dictionary:
-	return {"vignette": 0.22, "grain": 0.02, "warmth": 0.6, "aberration": 0.0004}
+	return {"vignette": 0.3, "grain": 0.012, "warmth": 0.9, "aberration": 0.0, "saturation": 1.28}
 
 
 func _ready() -> void:
@@ -163,6 +167,13 @@ func _ready() -> void:
 	marks.z_index = 6
 	marks.draw.connect(_draw_marks)
 	add_child(marks)
+	var cloud_layer := CanvasLayer.new()
+	cloud_layer.layer = 1
+	add_child(cloud_layer)
+	clouds = Pal.shader_rect("res://shaders/clouds.gdshader", {"noise": Pal.noise_tex(256, 0.01, 21)})
+	clouds.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clouds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cloud_layer.add_child(clouds)
 	var glow_layer := CanvasLayer.new()
 	glow_layer.layer = 1
 	glow_layer.follow_viewport_enabled = true
@@ -175,7 +186,7 @@ func _ready() -> void:
 	cam.position = player
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 6.0
-	cam.zoom = Vector2(0.85, 0.85)
+	cam.zoom = Vector2(1.05, 1.05)
 	add_child(cam)
 	cam.make_current()
 
@@ -183,8 +194,8 @@ func _ready() -> void:
 	layer.layer = 2
 	add_child(layer)
 	var ash := Ash.new()
-	ash.count = 18
-	ash.tint = Color(1.0, 0.97, 0.88, 0.45)
+	ash.count = 22
+	ash.tint = Color(1.0, 0.86, 0.92, 0.7)  # pollen et pétales plutôt que cendre
 	layer.add_child(ash)
 	hud = Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -192,7 +203,7 @@ func _ready() -> void:
 	hud.draw.connect(_draw_hud)
 	layer.add_child(hud)
 	subtitle = Subtitle.new()
-	subtitle.y_ratio = 0.62
+	subtitle.y_ratio = 0.66
 	layer.add_child(subtitle)
 
 	action_btn = UI.button("MONTER", _action, 28)
@@ -216,8 +227,8 @@ func _ready() -> void:
 	journal_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	journal_btn.offset_left = -228
 	journal_btn.offset_right = -14
-	journal_btn.offset_top = 238
-	journal_btn.offset_bottom = 298
+	journal_btn.offset_top = 232
+	journal_btn.offset_bottom = 292
 	layer.add_child(journal_btn)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.07, 0.08, 0.1, 0.97)
@@ -242,7 +253,8 @@ func _ready() -> void:
 		# Un buggy attend devant le Foyer.
 		var bp := player + Vector2(170, 0)
 		cars = cars.filter(func(c): return c.p.distance_to(bp) > 170)
-		cars.append(_make_car(bp, 0.0, "buggy", 2, "free"))
+		buggy = _make_car(bp, 0.0, "buggy", 2, "free")
+		cars.append(buggy)
 		_intro()
 	if "--horde" in args:
 		for i in 8:
@@ -292,10 +304,12 @@ func _load_chunk(k: Vector2i) -> void:
 		var car := _make_car(s.p, s.a, kind, (pick / 7) % int(CARS[kind].n), k)
 		if s.get("wreck", false):
 			car.hp = 0.0
-		if not _solid(car.p, 30):
+		if pick % 2 == 0 and not _solid(car.p, 30):
 			cars.append(car)
 	for w in c.spawn_walkers:
 		var wp: int = w.pick
+		if wp % 3 != 0:
+			continue
 		walkers.append({"p": w.p, "d": Vector2.RIGHT if wp % 2 == 0 else Vector2.LEFT, "ph": randf() * TAU, "tex": "survivor_%d" % (wp % 6), "chunk": k})
 	for poi in c.pois:
 		if poi.kind == "nid" and not cleared.has(poi.id):
@@ -434,6 +448,8 @@ func _find_action() -> void:
 		action_kind = "DESCENDRE"
 		return
 	var best := 9999.0
+	if tut < 2:
+		return
 	for k in chunks:
 		for poi in chunks[k].pois:
 			var d: float = player.distance_to(poi.p)
@@ -545,8 +561,12 @@ func _process(delta: float) -> void:
 	_update_shots(delta)
 	_update_fox(delta)
 	_update_quests(delta)
+	if tut < 4:
+		_update_tut(delta)
 	_check_story()
 	_find_action()
+	if tut < 3 and action_kind != "MONTER":
+		action_kind = ""
 	hurt_t = maxf(0.0, hurt_t - delta)
 	if hp <= 0.0:
 		_die()
@@ -568,8 +588,12 @@ func _process(delta: float) -> void:
 	sky.color = _sky_color()
 	sfx.update(speed_now(), in_car != null, night_amount(), 1.0 if _nearest_foe(500) != null else 0.0)
 	cam.position = player
+	var vsz := get_viewport_rect().size
+	clouds.material.set_shader_parameter("cam", cam.get_screen_center_position())
+	clouds.material.set_shader_parameter("view", vsz / cam.zoom)
+	clouds.material.set_shader_parameter("strength", 0.24 * (1.0 - night_amount()))
 	var speed: float = absf(in_car.v) if in_car != null else 0.0
-	var z := lerpf(0.85, 0.58, clampf(speed / 700.0, 0.0, 1.0))
+	var z := lerpf(1.05, 0.66, clampf(speed / 700.0, 0.0, 1.0))
 	cam.zoom = cam.zoom.lerp(Vector2(z, z), delta * 1.5)
 	banner.t = maxf(0.0, banner.t - delta)
 	district_t = maxf(0.0, district_t - delta)
@@ -789,7 +813,7 @@ func _update_foes(delta: float) -> void:
 	var n := night_amount()
 	spawn_cd -= delta
 	var cap := int(lerpf(3.0, 16.0, n))
-	if spawn_cd <= 0.0 and foes.size() < cap:
+	if spawn_cd <= 0.0 and foes.size() < cap and tut >= 4:
 		spawn_cd = lerpf(5.0, 1.2, n)
 		var a := randf() * TAU
 		var p := player + Vector2(cos(a), sin(a)) * randf_range(850, 1100)
@@ -1046,7 +1070,7 @@ func _quest_step(q: Dictionary) -> String:
 
 
 func _giver_ready(id: String) -> bool:
-	return _quest_from(id) == null and given.get(id, 0) < 3 and quests.size() < 3
+	return tut >= 4 and _quest_from(id) == null and given.get(id, 0) < 3 and quests.size() < 3
 
 
 func _tracked_quest():
@@ -1058,6 +1082,13 @@ func _tracked_quest():
 
 ## L'objectif affiché en grand : la mission suivie, sinon l'histoire.
 func _objective() -> Dictionary:
+	if tut == 1:
+		var nf = _nearest_foe(5000.0)
+		return {"kind": "", "title": "", "text": "Détruis les Calcinés", "target": nf.p if nf != null else null, "color": Color("ff7a5a")}
+	if tut == 0:
+		return {"kind": "", "title": "", "text": "Bienvenue à Grisaille", "target": null, "color": Color("ffd35a")}
+	if tut == 2:
+		return {"kind": "", "title": "", "text": "Monte dans le buggy", "target": buggy.p if buggy != null else null, "color": Color("ffd35a")}
 	if flags.get("horde", false) and _horde_left() > 0:
 		return {"kind": "COMBAT", "title": "Repousse l'attaque !", "text": "Encore %d ennemis. Ne t'arrête jamais de bouger." % _horde_left(), "target": null, "color": Color("ff7a5a")}
 	var q = _tracked_quest()
@@ -1179,12 +1210,53 @@ func _loot(poi: Dictionary) -> void:
 
 # ---------------------------------------------------------------- histoire principale
 
+## Le début guidé : une seule chose à apprendre à la fois.
+func _update_tut(delta: float) -> void:
+	match tut:
+		0:
+			if in_car == null and (joy_vec.length() > 0.2 or GS.autoplay):
+				tut_walk += delta
+			if tut_walk > 1.6:
+				tut = 1
+				for i in 2:
+					var side := -1.0 if i == 0 else 1.0
+					var sp := player + Vector2(side * 380.0, 0)
+					if _solid(sp, 20):
+						sp = player + Vector2(0, side * 380.0)
+					var f := _spawn_foe(sp, false)
+					f.horde = true
+				subtitle.say("Braise", "* grogne *", Pal.EMBER_HOT)
+				sfx.play("growl", -4.0)
+		1:
+			if _horde_left() == 0:
+				tut = 2
+				subtitle.say("Maëlle", "Bien. Prends le buggy, Joss t'attend.", Pal.MOSS)
+		2:
+			if in_car != null:
+				tut = 3
+				subtitle.say("Joss", "(radio) Suis la flèche jusqu'à mon garage !", Pal.EMBER_HOT)
+		3:
+			if main_step >= 2:
+				tut = 4
+				_banner("GRISAILLE EST À TOI", "Les « ! » jaunes : des survivants qui ont besoin d'aide")
+
+
+func _tut_hint() -> String:
+	match tut:
+		0:
+			return "Glisse ton doigt pour marcher"
+		1:
+			return "Approche-toi : tu tires tout seul"
+		2:
+			return "Touche MONTER près du buggy"
+	return ""
+
+
 func _intro() -> void:
 	intro_done = true
-	subtitle.say("Maëlle", "Tu te réveilles enfin. Bienvenue à Grisaille. La ville n'a pas de fin, tu verras.", Pal.MOSS)
-	subtitle.say("Maëlle", "Ici, au Foyer, tu es en sécurité. Dehors, la ville appartient à ceux qui osent.", Pal.MOSS)
-	subtitle.say("Joss", "(radio) Maëlle ? Envoie-moi le nouveau au garage. Le buggy devant, les clés sont dessus.", Pal.EMBER_HOT)
+	subtitle.say("Maëlle", "Debout. Grisaille ne dort jamais.", Pal.MOSS)
 	main_step = 1
+	tut = 0
 
 
 func _check_story() -> void:
@@ -1195,10 +1267,10 @@ func _check_story() -> void:
 	match main_step:
 		1:
 			if near:
-				subtitle.say("Joss", "Te voilà. Braise t'a adopté, à ce que je vois. C'est bon signe.", Pal.EMBER_HOT, true)
-				subtitle.say("Joss", "J'ai bricolé ta Braiseuse. Et écoute : il y a des gens piégés à l'hôpital, au nord.", Pal.EMBER_HOT)
+				subtitle.say("Joss", "Te voilà ! Braise t'a adopté, bon signe.", Pal.EMBER_HOT, true)
+				subtitle.say("Joss", "Ta Braiseuse est améliorée. Vite : des gens sont piégés à l'hôpital !", Pal.EMBER_HOT)
 				gun_lv = maxi(gun_lv, 2)
-				_banner("BRAISEUSE NIVEAU 2", "Le garage de Joss répare aussi tes véhicules")
+				_banner("BRAISEUSE NIVEAU 2", "")
 				main_step = 2
 		2:
 			if near and not flags.get("horde", false):
@@ -1325,7 +1397,7 @@ func _save() -> void:
 	if f == null:
 		return
 	f.store_var({"v": 1, "seed": seed, "player": player, "hp": hp, "inv": inv, "gun": gun_lv, "looted": looted, "cleared": cleared,
-		"quests": quests, "given": given, "main": main_step, "flags": flags, "clock": clock, "kills": kills, "intro": intro_done, "tracked": tracked, "seq": quest_seq})
+		"quests": quests, "given": given, "main": main_step, "flags": flags, "clock": clock, "kills": kills, "intro": intro_done, "tracked": tracked, "seq": quest_seq, "tut": tut})
 
 
 func _load() -> void:
@@ -1352,6 +1424,9 @@ func _load() -> void:
 	kills = d.kills
 	intro_done = d.intro
 	tracked = d.get("tracked", "main")
+	tut = d.get("tut", 4 if main_step >= 2 else 0)
+	if tut < 3:
+		tut = 4 if main_step >= 2 else 3
 	quest_seq = d.get("seq", 100)
 	for q in quests:
 		if not q.has("id"):
@@ -1512,52 +1587,60 @@ func _main_target():
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	var sz := hud.size
-	var dark := Color(0.05, 0.06, 0.08, 0.62)
+	var dark := Color(0.04, 0.05, 0.07, 0.7)
+	var show_map := tut >= 3
+	journal_btn.visible = tut >= 4 and not paused
 	if joy_id != -1:
 		hud.draw_circle(joy_origin, 90, Color(1, 1, 1, 0.08))
 		hud.draw_arc(joy_origin, 90, 0, TAU, 40, Color(1, 1, 1, 0.35), 3)
 		hud.draw_circle(joy_origin + joy_vec * 90, 34, Color(1, 1, 1, 0.4))
-	# Bandeau du haut, compact : vie, heure, ferraille.
-	var hours := int(clock * 24.0)
-	var mins := int(fmod(clock * 24.0 * 60.0, 60.0))
-	hud.draw_rect(Rect2(16, 16, sz.x - 260, 44), dark)
-	hud.draw_rect(Rect2(28, 30, 170, 16), Color(0, 0, 0, 0.5))
-	hud.draw_rect(Rect2(28, 30, 1.7 * maxf(hp, 0.0), 16), Color("ff6a4a").lerp(Color("6fe0a0"), hp / 100.0))
-	hud.draw_string(font, Vector2(214, 47), "%02d:%02d" % [hours, mins], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("9fb8ff") if night_amount() > 0.5 else Color("ffd35a"))
-	hud.draw_string(font, Vector2(300, 47), "⚙ %d" % inv.ferraille, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 570, 22, Color("fff3dc"))
-	# L'objectif : une seule chose à faire, écrite en grand.
+	# L'objectif : une ligne, une flèche, une distance.
 	var ob := _objective()
 	var col: Color = ob.color
-	var card := Rect2(16, 70, sz.x - 260, 150)
-	hud.draw_rect(card, dark)
-	hud.draw_rect(Rect2(card.position, Vector2(6, card.size.y)), col)
-	hud.draw_string(font, card.position + Vector2(22, 30), ob.kind, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 30, 18, Color(col, 0.85))
-	hud.draw_string(font, card.position + Vector2(22, 64), ob.title, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 30, 28, Color("fff3dc"))
-	hud.draw_multiline_string(font, card.position + Vector2(22, 94), ob.text, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 120, 20, 2, Color(1, 1, 1, 0.85))
+	var w := sz.x - (270.0 if show_map else 60.0)
+	var pill := Rect2(Vector2(30, 34), Vector2(w, 72))
+	hud.draw_rect(pill, dark)
+	hud.draw_rect(Rect2(pill.position, Vector2(8, pill.size.y)), col)
+	var text: String = ob.text
+	var right := 30.0
 	if ob.target != null:
 		var to: Vector2 = ob.target - player
-		var ac := card.position + Vector2(card.size.x - 52, 100)
+		var ac := pill.position + Vector2(pill.size.x - 34, 36)
 		var dir := to.normalized()
-		hud.draw_circle(ac, 30, Color(col, 0.18))
-		hud.draw_colored_polygon(PackedVector2Array([ac + dir * 24, ac + dir.rotated(2.4) * 18, ac + dir.rotated(-2.4) * 18]), col)
-		hud.draw_string(font, card.position + Vector2(card.size.x - 100, 34), "%d m" % int(to.length() / 20.0), HORIZONTAL_ALIGNMENT_CENTER, 96, 20, col)
-	_draw_minimap(Vector2(sz.x - 118, 122), 100.0)
-	journal_btn.text = "MISSIONS (%d)" % quests.size() if not quests.is_empty() else "MISSIONS"
-	if district_t > 0.0:
-		var da := clampf(district_t, 0.0, 1.0)
-		hud.draw_string(font, Vector2(0, 262), "— %s —" % district.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 230, 22, Color(1, 0.95, 0.85, da))
+		hud.draw_colored_polygon(PackedVector2Array([ac + dir * 22, ac + dir.rotated(2.4) * 16, ac + dir.rotated(-2.4) * 16]), col)
+		hud.draw_string(font, pill.position + Vector2(pill.size.x - 140, 45), "%d m" % int(to.length() / 20.0), HORIZONTAL_ALIGNMENT_RIGHT, 80, 20, Color(col, 0.9))
+		right = 145.0
+	hud.draw_string(font, pill.position + Vector2(24, 46), text, HORIZONTAL_ALIGNMENT_LEFT, pill.size.x - right - 24, 26, Color("fff3dc"))
+	if show_map:
+		_draw_minimap(Vector2(sz.x - 118, 122), 96.0)
+	# Vie : seulement quand on est blessé.
+	if hp < 99.0:
+		hud.draw_rect(Rect2(30, 116, 220, 12), Color(0, 0, 0, 0.5))
+		hud.draw_rect(Rect2(30, 116, 2.2 * maxf(hp, 0.0), 12), Color("ff5a3a").lerp(Color("6fe0a0"), hp / 100.0))
 	if in_car != null:
 		var car_hp: float = clampf(in_car.hp / CARS[in_car.kind].hp, 0.0, 1.0)
 		hud.draw_string(font, Vector2(30, sz.y - 70), "%d km/h" % int(absf(in_car.v) / 6.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("ffd35a"))
-		hud.draw_rect(Rect2(30, sz.y - 56, 160, 10), Color(0, 0, 0, 0.5))
-		hud.draw_rect(Rect2(30, sz.y - 56, 160 * car_hp, 10), Color("ffd35a"))
+		if car_hp < 0.99:
+			hud.draw_rect(Rect2(30, sz.y - 56, 160, 10), Color(0, 0, 0, 0.5))
+			hud.draw_rect(Rect2(30, sz.y - 56, 160 * car_hp, 10), Color("ffd35a"))
+	# Conseil du début guidé, en grand, avec un doigt animé.
+	var hint := _tut_hint()
+	if hint != "" and not paused:
+		var hy := sz.y * 0.8
+		var a := 0.75 + 0.25 * sin(t * 4.0)
+		hud.draw_rect(Rect2(0, hy - 50, sz.x, 76), Color(0, 0, 0, 0.45))
+		hud.draw_string(font, Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 34, Color(1, 0.95, 0.8, a))
+		if tut == 0:
+			var fx_ := Vector2(sz.x * 0.5 + sin(t * 2.5) * 110, sz.y * 0.9)
+			hud.draw_circle(fx_, 34, Color(1, 1, 1, 0.25))
+			hud.draw_circle(fx_, 20, Color(1, 1, 1, 0.75))
 	# Bannière centrale (rare : changement important).
 	if banner.t > 0.0:
-		var a := clampf(banner.t, 0.0, 1.0) * clampf((3.5 - banner.t) * 4.0, 0.0, 1.0)
+		var ba := clampf(banner.t, 0.0, 1.0) * clampf((3.5 - banner.t) * 4.0, 0.0, 1.0)
 		var by := sz.y * 0.42
-		hud.draw_rect(Rect2(0, by - 56, sz.x, 104), Color(0.05, 0.06, 0.08, 0.6 * a))
-		hud.draw_string(font, Vector2(0, by), banner.title, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 36, Color(1, 0.86, 0.5, a))
-		hud.draw_string(font, Vector2(20, by + 32), banner.sub, HORIZONTAL_ALIGNMENT_CENTER, sz.x - 40, 20, Color(1, 1, 1, 0.85 * a))
+		hud.draw_rect(Rect2(0, by - 56, sz.x, 104), Color(0.05, 0.06, 0.08, 0.6 * ba))
+		hud.draw_string(font, Vector2(0, by), banner.title, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 36, Color(1, 0.86, 0.5, ba))
+		hud.draw_string(font, Vector2(20, by + 32), banner.sub, HORIZONTAL_ALIGNMENT_CENTER, sz.x - 40, 20, Color(1, 1, 1, 0.85 * ba))
 	if hurt_t > 0:
 		hud.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.8, 0.1, 0.05, hurt_t * 0.4), false, 30.0)
 
