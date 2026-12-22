@@ -38,7 +38,7 @@ func _etapes() -> Array:
 		["Commençons par une machine à sous. Touche Construire, puis la Machine Cerise.", func(): return jeu.mode == "pose" and jeu.pose.id == "sous1" or nb.call("sous1") > 0, func(): return pose.call("sous1", 0)],
 		["Fais glisser la machine où tu veux. Tourner la fait pivoter. Puis touche Poser.", func(): return nb.call("sous1") > 0, func(): return pose.call("sous1", 0)],
 		["Parfait. Pose encore deux machines, côte à côte si tu veux.", func(): return nb.call("sous1") >= 3, func(): return pose.call("sous1", 0)],
-		["Maintenant une Caisse, dans l'onglet Services. Sans jetons, personne ne joue.", func(): return nb.call("caisse") > 0, func(): return pose.call("caisse", 1)],
+		["Maintenant une Caisse près de l'entrée, dans l'onglet Services. Sans jetons, personne ne joue.", func(): return nb.call("caisse") > 0, func(): return pose.call("caisse", 1)],
 		["Un Bar : un client qui a soif s'en va.", func(): return nb.call("bar") > 0, func(): return pose.call("bar", 1)],
 		["Et des Toilettes. On n'en parle pas, mais on les cherche.", func(): return nb.call("wc") > 0, func(): return pose.call("wc", 1)],
 		["Le bar a besoin d'un serveur. Touche Équipe, puis Recruter.", func(): return p.nb("serveur") > 0, func():

@@ -100,13 +100,13 @@ const CHAPITRES := [
 		"buts": [["ailes", 6, "Agrandir la salle à 6 ailes"], ["tricheurs", 3, "Attraper 3 tricheurs"], ["coffres", 1, "Installer un coffre-fort"], ["gain_nuit", 6000, "Gagner 6 000 € en une nuit"]], "prime": 12000,
 		"fin": [["maren", "Inspectrice Maren. Vos comptes sont propres. Pour l'instant, cela me surprend agréablement."]]},
 	{"titre": "La nuit des flambeurs", "recit": [["odette", "J'ai revu mes vieux amis de Monaco. Ils viendront, si tu as une table digne d'eux."], ["basile", "Un flambeur peut payer la nuit ou la ruiner. Garde toujours de l'argent d'avance."]],
-		"buts": [["objet_baccara", 1, "Installer un Baccara privé"], ["flambeurs", 4, "Satisfaire 4 flambeurs"], ["ambiance", 15, "Atteindre 15 d'ambiance"], ["gain_nuit", 15000, "Gagner 15 000 € en une nuit"]], "prime": 25000,
+		"buts": [["objet_baccara", 1, "Installer un Baccara privé"], ["flambeurs", 4, "Satisfaire 4 flambeurs"], ["ambiance", 15, "Atteindre 15 d'ambiance"], ["gain_nuit", 20000, "Gagner 20 000 € en une nuit"]], "prime": 25000,
 		"fin": [["sable", "Viktor Sable, du Sphinx, juste en face. Profitez bien. Les lumières d'en face finissent toujours par s'éteindre."]]},
 	{"titre": "Le Sphinx", "recit": [["sable", "Je baisse mes prix, j'engage vos croupiers, je vous souhaite bonne chance."], ["lola", "Sable m'a renvoyée. Donne-moi une scène et je lui vide sa salle."]],
-		"buts": [["objet_scene", 1, "Construire une scène"], ["reputation", 75, "Atteindre 75 de réputation"], ["clients_nuit", 130, "Recevoir 130 clients en une nuit"], ["gain_nuit", 28000, "Gagner 28 000 € en une nuit"]], "prime": 60000,
+		"buts": [["objet_scene", 1, "Construire une scène"], ["reputation", 75, "Atteindre 75 de réputation"], ["clients_nuit", 130, "Recevoir 130 clients en une nuit"], ["gain_nuit", 45000, "Gagner 45 000 € en une nuit"]], "prime": 60000,
 		"fin": [["lola", "Tu as entendu ? Ce silence, de l'autre côté de la baie. C'est le Sphinx qui se vide."]]},
 	{"titre": "Minuit Palace", "recit": [["odette", "Il ne reste qu'une chose à faire. Rachète-le. Rachète le Sphinx, et rends la baie à ceux qui l'aiment."]],
-		"buts": [["objet_fontaine", 1, "Installer la Fontaine royale"], ["reputation", 88, "Atteindre 88 de réputation"], ["argent", 250000, "Réunir 250 000 € pour racheter le Sphinx"]], "prime": 0,
+		"buts": [["objet_fontaine", 1, "Installer la Fontaine royale"], ["reputation", 88, "Atteindre 88 de réputation"], ["argent", 500000, "Réunir 500 000 € pour racheter le Sphinx"]], "prime": 0,
 		"fin": [["sable", "Vous avez gagné. Gardez au moins mes palmiers, ils n'y sont pour rien."], ["odette", "Regarde. Toute la baie est allumée, et c'est chez toi. Je savais que tu tiendrais la nuit."]]},
 ]
 

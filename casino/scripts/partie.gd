@@ -758,6 +758,12 @@ func _client(c: Client, dt: float) -> void:
 		1:
 			if _marcher(c, dt, 2.1):
 				if c.siege:
+					if c.objet.id == "caisse":
+						var file := 0
+						for a in clients:
+							if a != c and a.etat == 2 and a.siege == c.siege:
+								file += 1
+						c.pos -= c.siege.dir * 0.6 * mini(file, 3)
 					c.etat = 2
 					c.minut = 0.0
 					c.dir = c.siege.dir
@@ -777,7 +783,8 @@ func _client(c: Client, dt: float) -> void:
 
 func _quitter(c: Client) -> void:
 	if c.siege:
-		c.siege.client = null
+		if c.siege.client == c:
+			c.siege.client = null
 		c.siege = null
 	c.objet = null
 	c.cache = false
@@ -816,7 +823,7 @@ func _chercher(c: Client, test: Callable) -> Objet:
 	for o in objets:
 		if not disponible(o) or o.sieges.is_empty():
 			continue
-		var libre := false
+		var libre: bool = o.id == "caisse"   # on y fait la queue, sans réserver sa place de loin
 		for s in o.sieges:
 			if s.client == null:
 				libre = true
@@ -835,10 +842,11 @@ func _chercher(c: Client, test: Callable) -> Objet:
 func _prendre(c: Client, o: Objet) -> void:
 	var l: Array[Siege] = []
 	for s in o.sieges:
-		if s.client == null:
+		if s.client == null or o.id == "caisse":
 			l.append(s)
 	var s: Siege = l[alea.randi() % l.size()]
-	s.client = c
+	if o.id != "caisse":
+		s.client = c
 	c.siege = s
 	c.objet = o
 	c.etat = 1
@@ -944,6 +952,14 @@ func _occuper(c: Client, dt: float) -> void:
 		_quitter(c)
 		return
 	var d := Donnees.objet(o.id)
+	if o.id == "caisse" and c.siege.client != c:
+		if c.siege.client != null:
+			c.humeur -= dt * 0.4
+			if c.t_bulle <= 0.0:
+				_penser(c, "Quelle file à la caisse !", "attente")
+			return
+		c.siege.client = c
+		c.pos = centre(c.siege.c)
 	c.minut += dt
 	c.cache = d.get("cache", false)
 	var duree: float = d.get("duree", 3.0)
@@ -1357,7 +1373,7 @@ func verifier_buts() -> void:
 		buts_faits = []
 		argent += ch.prime
 		if chapitre == Donnees.CHAPITRES.size() - 1:
-			argent -= 250000.0
+			argent -= 500000.0
 			termine = true
 			reputation = 100.0
 		else:

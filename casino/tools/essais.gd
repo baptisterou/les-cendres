@@ -142,7 +142,7 @@ func _jouer() -> void:
 	# fin de l'histoire et voyage
 	while p.ouvert: p.avancer(0.1)
 	ui.fermer_modale(); ui._file.clear()
-	p.chapitre = 5; p.buts_faits = [0, 1]; p.argent = 300000.0; p.verifier_buts()
+	p.chapitre = 5; p.buts_faits = [0, 1]; p.argent = 540000.0; p.verifier_buts()
 	await attendre(40)
 	await photo("fin")
 	ok("histoire finie, Sphinx payé", p.termine and p.argent < 60000)
