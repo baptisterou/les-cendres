@@ -23,7 +23,7 @@ vec2 eventail(vec2 p) {
 	return vec2(best > 8.0 ? 0.72 : best, id);
 }
 void fragment() {
-	vec2 p = mp.xz * 0.5;
+	vec2 p = mp.xz * 0.72;
 	vec2 e = eventail(p);
 	float r = e.x / 0.72;
 	float aa = fwidth(r) * 1.2 + 0.002;
@@ -32,13 +32,14 @@ void fragment() {
 	f = max(f, 1.0 - smoothstep(0.03, 0.03 + aa, abs(r - 0.93)));
 	f = max(f, 0.6 * (1.0 - smoothstep(0.018, 0.018 + aa, abs(r - 0.68))));
 	f = max(f, 0.4 * (1.0 - smoothstep(0.015, 0.015 + aa, abs(r - 0.42))));
-	c = mix(c, cc, f * 0.55);
+	c = mix(c, cc, f * 0.5);
 	float g = texture(grain, mp.xz * 0.35).r;
 	float g2 = texture(grain, mp.xz * 2.1).r;
 	c *= 0.86 + 0.18 * g + 0.1 * g2;
 	vec2 q = abs(fract(mp.xz) - 0.5);
 	float l = smoothstep(0.47, 0.49, max(q.x, q.y)) * quadrillage;
-	ALBEDO = c + l * 0.22;
+	c *= 0.52;
+	ALBEDO = c + l * 0.16;
 	ROUGHNESS = 0.62;
 	SPECULAR = 0.35;
 }

@@ -513,6 +513,8 @@ func ouvrir() -> void:
 		e.travaille = false
 	for o in objets:
 		o.employe = null
+	for _i in 2 + chapitre:
+		_creer_client()
 	son.emit("ouverture")
 
 
@@ -606,13 +608,14 @@ func _arrivees(dt: float) -> void:
 	if _t_spawn > 0.0:
 		return
 	var u := heure / DUREE_NUIT
-	var courbe := 0.45 + 1.15 * sin(PI * clampf(u * 1.05, 0.0, 1.0)) if u < 0.88 else 0.05
+	var courbe := 0.6 + 1.0 * sin(PI * clampf(u * 1.05, 0.0, 1.0)) if u < 0.88 else 0.05
 	var rythme := attendus() / DUREE_NUIT * courbe * 1.0
 	_t_spawn = alea.randf_range(0.6, 1.4) / maxf(rythme, 0.01)
-	var places := 4
+	# personne n'entre dans une salle déjà pleine à craquer
+	var places := 4.0
 	for o in objets:
-		places += o.sieges.size()
-	if clients.size() < mini(MAX_CLIENTS, int(places * 1.15)):
+		places += o.sieges.size() * (1.2 if Donnees.objet(o.id).cat == "jeux" else 0.35)
+	if clients.size() < mini(MAX_CLIENTS, int(places)):
 		_creer_client()
 
 

@@ -36,6 +36,7 @@ func gerer():
 			g += 1
 			if not place(q[0]): 
 				if p.argent < Donnees.objet(q[0]).prix * 1.15 + 400.0: break
+	if ch == 6 and n("fontaine") > 0 and p.reputation >= 88: return   # on économise pour le Sphinx
 	for m in ["croupier", "serveur", "artiste"]:
 		while p.nb(m) < p.postes(m) and p.argent > Donnees.METIERS[m].prime * 1.5:
 			p.recruter(m)
@@ -77,6 +78,18 @@ func _init():
 			print("N%d ch%d arg %d total %d (mach %d tab %d serv %d sal %d ent %d vol %d) cl %d/%d pic %d sat %d rep %d amb %d prop %d obj %d ail %d dette %d trefles %d" % [i + 1, p.chapitre + 1, p.argent, r.total, r.machines, r.tables, r.services, r.salaires, r.entretien, r.vol, r.clients, int(p.attendus()), pic, r.satisfaction, p.reputation, p.ambiance, p.proprete, p.objets.size(), p.ailes.size(), p.dette, r.trefles])
 		var e := p.tirer_evenement()
 		if not e.is_empty(): p.appliquer(e.choix[p.alea.randi() % e.choix.size()][1])
+		if i % 10 == 5:
+			var d1 := JSON.stringify(p.en_dict())
+			var q := Partie.new()
+			q.depuis_dict(JSON.parse_string(d1))
+			var d2 := JSON.stringify(JSON.parse_string(JSON.stringify(q.en_dict())))
+			if d2 != JSON.stringify(JSON.parse_string(d1)): print("!! SAUVEGARDE DIFFERENTE")
 		if p.termine: break
+	if p.termine:
+		p.changer_ville(1)
+		for i in 3:
+			gerer(); p.ouvrir()
+			while p.ouvert: p.avancer(0.05)
+			print("Las Arenas N%d arg %d total %d clients %d" % [i + 1, p.argent, p.r_nuit.total, p.r_nuit.clients])
 	print("temps ms ", Time.get_ticks_msec() - t0)
 	quit()

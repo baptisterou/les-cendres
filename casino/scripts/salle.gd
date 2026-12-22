@@ -235,18 +235,20 @@ func batiment(p: Partie) -> void:
 	pol.base_font = load("res://assets/fonts/Fredoka.ttf")
 	pol.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
 	t3.font = pol
-	t3.font_size = 34
-	t3.pixel_size = 0.012
-	t3.depth = 0.06
+	t3.font_size = 64
+	t3.pixel_size = 0.0088
+	t3.depth = 0.10
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color("ff8fb8")
 	tm.emission_enabled = true
 	tm.emission = Color("ff4d94")
-	tm.emission_energy_multiplier = 1.8
+	tm.emission_energy_multiplier = 0.55
 	t3.material = tm
 	var tn := MeshInstance3D.new()
 	tn.mesh = t3
-	tn.position = e + Vector3(0, 3.0, 0.15)
+	# tournée vers la caméra, sur deux mâts
+	tn.position = e + Vector3(0.1, 3.15, 0.2)
+	tn.rotation.y = PI / 4
 	_batiment.add_child(tn)
 	_rue(p)
 
@@ -309,7 +311,7 @@ func _rue(p: Partie) -> void:
 					m.c.append(pm.c[k])
 	_dehors.add_child(m.instance(mat))
 	for i in 5:
-		var c := _voiture([Color("d8a53a"), Color("b4263a"), Color("2f5fae"), Color("ececf4"), Color("26222e")][i], i == 4)
+		var c := _voiture([Color("d8a53a"), Color("b4263a"), Color("2f5fae"), Color("9a9aac"), Color("26222e")][i], i == 4)
 		_dehors.add_child(c)
 		_voitures.append([c, 3.0 + i * 0.8, i * 19.0, 18.4 if i % 2 else 22.2])
 
