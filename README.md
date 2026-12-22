@@ -1,26 +1,38 @@
-# Les Cendres
+# Marée Haute
 
-Il neige de la cendre depuis quarante ans. Le jour, tu reconstruis une colonie autour du dernier feu.
-La nuit, les Calcinés marchent vers lui par trois couloirs, et tu le défends.
+La mer est partie. Bernard, un bernard-l'ermite qui vit dans une bouilloire, grimpe avec son ancre pour demander à la Lune de la rendre.
 
-Jeu Android 2D, gratuit, fait avec [Godot 4.8](https://godotengine.org). Tous les visuels sont dessinés par le code.
+Jeu d'escalade 3D pour Android, gratuit, fait avec [Godot 4.8](https://godotengine.org). On glisse le doigt pour bouger l'ancre ; si on rate, on tombe, et la progression perdue l'est vraiment. Portrait ou paysage.
 
-## Installer sur ton téléphone
+Tous les modèles, sons et musiques sont créés par le code. Police : Fredoka (licence OFL, `assets/fonts/OFL.txt`).
 
-1. Ouvre la page [Releases](../../releases/latest) depuis ton téléphone.
-2. Télécharge `les-cendres.apk` et ouvre-le (autorise l'installation depuis le navigateur si Android le demande).
+Les jeux précédents (« Les Cendres », « Ma Vie en Ville ») restent dans l'historique git, jusqu'au commit `0035ef9`.
 
-L APK est construit localement avec `tools/build_apk.sh` puis déposé sur la page Releases (pas de GitHub Actions).
+## Code
 
-## Modes
+- `scripts/physique.gd` : solveur 2D (bouilloire + ancre), 8 sous-pas à 60 images/s.
+- `scripts/niveau.gd` : la montagne, pièce par pièce (polygones, matières, coquillages, zones).
+- `scripts/decor.gd`, `scripts/maille.gd` : habillage 3D de chaque pièce, montagne, lointains, mer.
+- `scripts/bernard.gd` : le personnage. `scripts/jeu.gd` : boucle, caméra, lumière, sauvegarde, fin.
+- `scripts/interface.gd`, `scripts/textes.gd`, `scripts/son.gd`.
 
-- **Expédition** : 7 nuits pour atteindre la Station Aube, une seule vie, des reliques à chaque aube.
-- **Colonie** : sauvegardée à chaque aube, elle ne meurt jamais.
+## Vérifier que la montagne est grimpable
 
-## Développement
+Après tout changement de niveau ou de physique (les constantes sont recopiées dans `tools/explore.cpp`) :
 
-- `scripts/main.gd` enchaîne menu → jour → nuit → aube.
-- `scripts/game_state.gd` (autoload `GS`) garde tout l'état, séparé de l'affichage pour le futur coop.
-- `scripts/story.gd` contient tout le texte narratif (lignes de 15 mots maximum).
-- Lancer directement une scène : `godot -- --day`, `-- --night`, `-- --dawn` (ajouter `--autoplay` pour un pilote automatique).
-- `android/release.keystore` signe l'APK pour que les mises à jour s'installent par-dessus sans perdre la sauvegarde.
+```
+godot --headless -s tools/export_niveau.gd -- /tmp/niveau.txt
+g++ -O2 -ffp-contract=off -pthread -o /tmp/explore tools/explore.cpp
+/tmp/explore /tmp/niveau.txt 60 /tmp/route.txt 0 0.5 113.5 6
+godot --headless -s tools/verifier_route.gd -- /tmp/route.txt
+```
+
+`tools/route_temoin.txt` est une ascension complète connue.
+
+## Essais
+
+`godot -- --nosave --at=x,y --shots=50 --dir=/tmp` place Bernard et prend une capture ; `--route=fichier` rejoue une ascension.
+
+## APK
+
+`tools/build_apk.sh CODE VERSION` (pas de GitHub Actions). Sons : `python3 tools/gen_sons.py`. Icônes : `tools/icone.gd` puis `tools/icone.py`.

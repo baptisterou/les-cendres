@@ -12,5 +12,5 @@ mkdir -p build
 "$GODOT" --headless --export-release "Android" build/unsigned.apk
 java --add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED \
   --add-exports java.base/sun.security.util=ALL-UNNAMED -cp "${APKSIG_JAR:-/opt/signer/apksig.jar}:${SIGNER_DIR:-/opt/signer}" \
-  SignApk build/unsigned.apk build/les-cendres.apk android/release.keystore lescendres cendres-feu
-echo "APK : build/les-cendres.apk"
+  SignApk build/unsigned.apk build/maree-haute.apk android/release.keystore lescendres cendres-feu
+echo "APK : build/maree-haute.apk"
