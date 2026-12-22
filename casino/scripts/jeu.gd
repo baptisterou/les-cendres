@@ -589,6 +589,7 @@ func apres_changement() -> void:
 	pause = false
 	vitesse = 1
 	salle.sans_apercu()
+	tuto.oublier()
 	tout_redessiner()
 	cadrer(true)
 	ui.fermer()

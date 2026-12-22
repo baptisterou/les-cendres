@@ -6,14 +6,18 @@ var p: Partie
 func place(id: String) -> bool:
 	if p.argent < Donnees.objet(id).prix * 1.15 + 400.0:
 		return false
-	for r in [0, 1, 3]:
-		for y in range(0, Partie.NY):
-			for x in range(0, Partie.NX):
-				if not p.a_nous(Vector2i(x, y)) or (x + y * 3) % 2 == 1 and Donnees.objet(id).cat != "deco":
-					continue
-				if p.peut_poser(id, x, y, r) == "":
-					p.poser(id, x, y, r)
-					return true
+	# au hasard dans la salle ; un décor se pose près des joueurs
+	var l0 := p.ailes.keys()
+	for _k in 220:
+		var a: Vector2i = l0[p.alea.randi() % l0.size()] * 6 + Vector2i(p.alea.randi() % 6, p.alea.randi() % 6)
+		var r := p.alea.randi() % 2
+		if Donnees.objet(id).cat == "deco" and _k < 160:
+			var o = p.objets[p.alea.randi() % p.objets.size()]
+			if o.sieges.is_empty(): continue
+			a = o.sieges[0].c + Vector2i(p.alea.randi() % 5 - 2, p.alea.randi() % 5 - 2)
+		if p.peut_poser(id, a.x, a.y, r) == "":
+			p.poser(id, a.x, a.y, r)
+			return true
 	if p.argent > p.prix_aile() * 1.3:
 		var l := p.ailes_possibles()
 		if not l.is_empty():
@@ -48,10 +52,10 @@ func gerer():
 	for k in Donnees.TALENTS:
 		if p.apprendre(k): break
 	for d in ["plante", "lampadaire", "palmier", "colonne", "aquarium", "neon", "statue", "piano"]:
-		if Donnees.objet(d).chap <= ch and p.ambiance < 12 + ch * 9 and p.argent > Donnees.objet(d).prix * 8: place(d)
-	if p.argent > 25000 * ch:
+		if Donnees.objet(d).chap <= ch and p.ambiance < 12 + ch * 6 and p.ailes.size() * 6 > p.compte(func(i): return Donnees.objet(i).cat == "deco") and p.argent > Donnees.objet(d).prix * 5: place(d); place(d)
+	if p.argent > 12000 * ch:
 		for o in p.objets:
-			if o.niveau < 3 and Donnees.objet(o.id).get("cat") == "jeux" and p.argent > p.prix_amelioration(o) * 5: p.ameliorer(o)
+			if o.niveau < 3 and Donnees.objet(o.id).get("cat") == "jeux" and p.argent > p.prix_amelioration(o) * 2.5: p.ameliorer(o)
 	if p.argent > 60000 and p.tapis < 2 : p.tapis += 1; p.argent -= Donnees.TAPIS[p.tapis].prix; p.recalculer()
 
 func _init():
@@ -63,19 +67,22 @@ func _init():
 	p.chapitre_fini.connect(func(i): print("   *** chapitre %d fini, nuit %d" % [i + 1, p.nuit]))
 	var t0 := Time.get_ticks_msec()
 	for i in nuits:
+		# gros plan : de temps en temps, des mises plus hautes chez les jeux courus
+		for o in p.objets:
+			o.mise = 2 if p.reputation > 70 and o.id in ["sous2", "roulette", "poker"] else 1
 		gerer()
 		p.ouvrir()
 		var g := 0
 		var pic := 0
 		while p.ouvert and g < 8000:
-			p.avancer(1.0 / 20.0); g += 1
+			p.avancer(0.1); g += 2
 			pic = maxi(pic, p.clients.size())
 			if g % 200 == 0:
 				for c in p.clients:
 					if c.repere and c.tricheur: p.expulser(c); break
 		var r: Dictionary = p.r_nuit
 		if i < 12 or i % 4 == 0 or p.termine:
-			print("N%d ch%d arg %d total %d (mach %d tab %d serv %d sal %d ent %d vol %d) cl %d/%d pic %d sat %d rep %d amb %d prop %d obj %d ail %d dette %d trefles %d" % [i + 1, p.chapitre + 1, p.argent, r.total, r.machines, r.tables, r.services, r.salaires, r.entretien, r.vol, r.clients, int(p.attendus()), pic, r.satisfaction, p.reputation, p.ambiance, p.proprete, p.objets.size(), p.ailes.size(), p.dette, r.trefles])
+			print("N%d ch%d arg %d total %d (mach %d tab %d serv %d sal %d ent %d vol %d) cl %d/%d pic %d sat %d rep %d amb %d prop %d obj %d ail %d dette %d trefles %d | manque %s" % [i + 1, p.chapitre + 1, p.argent, r.total, r.machines, r.tables, r.services, r.salaires, r.entretien, r.vol, r.clients, int(p.attendus()), pic, r.satisfaction, p.reputation, p.ambiance, p.proprete, p.objets.size(), p.ailes.size(), p.dette, r.trefles, "fini" if p.termine else str(range(Donnees.CHAPITRES[p.chapitre].buts.size()).filter(func(k): return not p.buts_faits.has(k)).map(func(k): return "%s=%d/%d" % [Donnees.CHAPITRES[p.chapitre].buts[k][0], p.valeur_but(Donnees.CHAPITRES[p.chapitre].buts[k][0]), Donnees.CHAPITRES[p.chapitre].buts[k][1]]))])
 		var e := p.tirer_evenement()
 		if not e.is_empty(): p.appliquer(e.choix[p.alea.randi() % e.choix.size()][1])
 		if i % 10 == 5:
@@ -89,7 +96,7 @@ func _init():
 		p.changer_ville(1)
 		for i in 3:
 			gerer(); p.ouvrir()
-			while p.ouvert: p.avancer(0.05)
+			while p.ouvert: p.avancer(0.1)
 			print("Las Arenas N%d arg %d total %d clients %d" % [i + 1, p.argent, p.r_nuit.total, p.r_nuit.clients])
 	print("temps ms ", Time.get_ticks_msec() - t0)
 	quit()

@@ -8,6 +8,8 @@ Tous les modèles, sons et musiques sont créés par le code. Police : Fredoka (
 
 Les jeux précédents (« Les Cendres », « Ma Vie en Ville ») restent dans l'historique git, jusqu'au commit `0035ef9`.
 
+Ce dépôt contient aussi [Minuit Palace](casino/README.md), un tycoon de casino en 3D, dans `casino/`.
+
 ## Code
 
 - `scripts/physique.gd` : solveur 2D (bouilloire + ancre), 8 sous-pas à 60 images/s.

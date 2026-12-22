@@ -345,8 +345,13 @@ func _faire_haut() -> void:
 	_m_detail = pile(8)
 	_m_detail.visible = false
 	mv.add_child(_m_detail)
+	# les avis flottent : ils ne poussent jamais les autres panneaux
+	var flot := Control.new()
+	flot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	haut.add_child(flot)
 	_avis = pile(8)
-	haut.add_child(_avis)
+	_avis.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	flot.add_child(_avis)
 	_annonce = texte("", 58, CREME, true)
 	_annonce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_annonce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

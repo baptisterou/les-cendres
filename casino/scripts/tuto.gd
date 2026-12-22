@@ -89,6 +89,14 @@ func commencer() -> void:
 		etape = -1
 
 
+func oublier() -> void:
+	_conseils.clear()
+	_conseil = ""
+	etape = -1
+	for a in jeu.ui._avis.get_children():
+		a.queue_free()
+
+
 func declic(n: String) -> void:
 	if CONSEILS.has(n):
 		_conseils.append(n)
@@ -137,7 +145,7 @@ func _process(dt: float) -> void:
 		if t == "" and _conseil == "" and not _conseils.is_empty():
 			_conseil = _conseils.pop_front()
 			jeu.son.jouer("carte")
-		if t == "" and _conseil != "":
+		if t == "" and _conseil != "" and not jeu.ui._feuille_nom in ["construire", "personnel", "gestion", "carnet"]:
 			t = CONSEILS[_conseil]
 			bouton = true
 	_carte.visible = t != ""

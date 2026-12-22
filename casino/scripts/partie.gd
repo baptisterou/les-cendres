@@ -200,7 +200,7 @@ func recalculer() -> void:
 		if d.has("beaute"):
 			var t := Donnees.taille(o.id, o.r)
 			var m := Vector2(o.x + t.x * 0.5, o.y + t.y * 0.5)
-			var ry: float = d.rayon
+			var ry: float = d.rayon * 1.3
 			for y in range(maxi(0, int(m.y - ry)), mini(NY, int(m.y + ry) + 1)):
 				for x in range(maxi(0, int(m.x - ry)), mini(NX, int(m.x + ry) + 1)):
 					var q := 1.0 - m.distance_to(Vector2(x + 0.5, y + 0.5)) / ry
@@ -367,7 +367,7 @@ func ameliorer(o: Objet) -> bool:
 
 
 func prix_aile() -> float:
-	return roundf(3000.0 * pow(1.35, ailes.size() - 4) * (1.0 - tal("negoce")) / 100.0) * 100.0
+	return roundf(3000.0 * pow(1.24, ailes.size() - 4) * (1.0 - tal("negoce")) / 100.0) * 100.0
 
 
 func ailes_possibles() -> Array:
@@ -1357,7 +1357,7 @@ func verifier_buts() -> void:
 		buts_faits = []
 		argent += ch.prime
 		if chapitre == Donnees.CHAPITRES.size() - 1:
-			argent -= 400000.0
+			argent -= 250000.0
 			termine = true
 			reputation = 100.0
 		else:
