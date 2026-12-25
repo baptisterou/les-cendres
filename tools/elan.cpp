@@ -124,10 +124,11 @@ int main(int c,char**v){
       double m=-1e9;for(int i=0;i<NA/2;i++)for(int j=0;j<5;j++){int a=max(0,j-1),b=min(4,j+1);double e=.4*v[i][j]+.2*v[max(0,i-1)][j]+.2*v[min(NA/2-1,i+1)][j]+.1*v[i][a]+.1*v[i][b];if(e>m){m=e;bi=2*i;bj=2*j;}}};
     struct Bilan{double sa,sp;double bo[8]={0},re[8]={0},tps=0;int perdu=0;string t;}bl[4]={{.5,.01},{2,.04},{4,.08},{6,.12}};const int R=16;vector<thread>TT;
     for(auto&z:bl)TT.emplace_back([&,pb=&z]{Bilan&L=*pb;mt19937 g(5);normal_distribution<double>ga;
-      for(int k=0;k<R;k++){St s=N[0]->s,sb=s;int b=-1,nb=0;string rte;bool propre=true;for(;nb<600&&!arrive(s);nb++){int zo=0;while(s.by>=zs[zo+1])zo++;L.bo[zo]++;int i=0,j=0;viser(s,i,j);
+      for(int k=0;k<R;k++){St s=N[0]->s,sb=s;int b=-1,nb=0,colle=0;double vmin=1e9;string rte;bool propre=true;for(;nb<600&&!arrive(s);nb++){int zo=0;while(s.by>=zs[zo+1])zo++;L.bo[zo]++;int i=0,j=0;double ici=valeur(s);if(ici<vmin-.4){vmin=ici;colle=0;}else colle++;if(colle>=12&&getenv("COLLE")&&colle%50==12)fprintf(stderr,"colle %.1f %.1f mode %d n %.2f %.2f V %.1f\n",s.bx,s.by,s.mode,s.nx,s.ny,ici);
+          if(colle>=12&&g()%4==0){i=g()%NA;j=4+g()%5;}else viser(s,i,j);   // lassé, il tente autre chose
           double t=(-28+4*i)*M_PI/180+ga(g)*L.sa*M_PI/180,p=min(1.0,max(.05,.2+.1*j+ga(g)*L.sp)),ax=cos(t)*p,ay=sin(t)*p;bondir(s,ax,ay);int im=0;bool ret=false;
           for(;im<900;im++){avancer(s);if((b>=0&&s.by<BA[b].y-7)||s.by<-5||fabs(s.bx)>38){ret=true;break;}if(s.mode!=VOL||s.sol>0){for(int q=0;q<30;q++)avancer(s),im++;if(s.mode!=VOL||s.sol>0)break;}}
-          L.tps+=(im+60)/60.0;if(im>=900)ret=true;if(ret){propre=false;L.re[zo]++;double t0=s.t;s=sb;s.t=t0;s.et=-1;s.ett=0;for(int q=0;q<20;q++)avancer(s);continue;}
+          L.tps+=(im+60)/60.0;if(im>=900)ret=true;if(ret){propre=false;vmin=1e9;L.re[zo]++;double t0=s.t;s=sb;s.t=t0;s.et=-1;s.ett=0;for(int q=0;q<20;q++)avancer(s);continue;}
           char l[200];snprintf(l,200,"%lld %lld %d %.17g %.17g\n",h(ax),h(ay),im+1,s.bx,s.by);rte+=l;
           for(size_t q=0;q<BA.size();q++)if((int)q>b&&s.mode==PRISE&&hypot(s.bx-BA[q].x,s.by-BA[q].y-.48)<1.8){b=q;sb=s;}}
         if(nb>=600)L.perdu++;else if(propre&&L.sa<1){lock_guard<mutex>l(mu);if(nb<mieuxn){mieuxn=nb;mieux=rte;}}}});

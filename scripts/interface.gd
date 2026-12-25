@@ -31,6 +31,7 @@ var _balises: Button
 var _b_recommencer: Button
 var _confirme := false
 var combo: Label
+var geste: Label
 var visee := Visee.new()
 var _tw_combo: Tween
 
@@ -52,6 +53,7 @@ func _ready() -> void:
 	sous = _label("La mer est partie. Va la chercher.", 34)
 	for l in [zone, conteur, titre, sous]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	geste = _label("", 36)
 	combo = _label("", 54)
 	combo.add_theme_color_override("font_color", Color("ffd35c"))
 	combo.modulate.a = 0
@@ -141,6 +143,7 @@ func placer() -> void:
 	_cadre(coquilles, 0, m.y + 60, t.x, 40)
 	_cadre(zone, (t.x - larg) / 2, m.y + (120 if portrait else 90), larg, 60)
 	_cadre(conteur, (t.x - larg) / 2, m.y + (186 if portrait else 150), larg, 90)
+	_cadre(geste, 0, t.y * (0.89 if portrait else 0.90), t.x, 50)
 	_cadre(combo, 0, t.y * 0.30, t.x, 70)
 	_cadre(titre, (t.x - larg) / 2, t.y * (0.16 if portrait else 0.10), larg, 110)
 	_cadre(sous, (t.x - larg) / 2, t.y * (0.16 if portrait else 0.10) + 108, larg, 50)
@@ -199,6 +202,7 @@ func effacer_titre() -> void:
 	tw.tween_property(titre, "modulate:a", 0.0, 1.2)
 	tw.tween_property(sous, "modulate:a", 0.0, 1.0)
 	tw.tween_property(aide, "modulate:a", 0.0, 0.8)
+	tw.tween_property(geste, "modulate:a", 0.0, 0.8)
 
 
 func _fond(couleur_: Color) -> Control:

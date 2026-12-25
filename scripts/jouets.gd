@@ -50,11 +50,11 @@ func construire(niveau: Niveau, decor: Decor) -> void:
 	sp.radial_segments = 14
 	sp.rings = 8
 	var mp := StandardMaterial3D.new()
-	mp.albedo_color = Color("fff3ea")
+	mp.albedo_color = Color("ffc4d4")
 	mp.metallic_specular = 0.9
 	mp.roughness = 0.15
 	mp.emission_enabled = true
-	mp.emission = Color("ffb9c9")
+	mp.emission = Color("ff8fb0")
 	mp.emission_energy_multiplier = 0.55
 	_mm_perles = _multi(sp, mp, perles.size())
 	_vues.resize(perles.size())

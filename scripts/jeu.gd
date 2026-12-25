@@ -129,13 +129,15 @@ func _ready() -> void:
 	if _args.has("at"):
 		var q: PackedStringArray = _args.at.split(",")
 		e.x = float(q[0]); e.y = float(q[1])
+		e.zones = [0, 1, 2, 3, 4, 5, 6, 7]
+		ui.effacer_titre()
 	_poser(e.x, e.y)
 	_zone = _zone_de(e.y)
 	if e.y > 3.0:
 		ui.sous.text = "Bernard t'attendait."
 	_maj_coquilles()
 	if el:
-		ui.dire("Tire en arrière, vise, lâche.", 600.0)
+		ui.geste.text = "Pousse, vise, lâche" if e.pousser else "Tire en arrière, vise, lâche"
 	if _args.has("route"):
 		_charger_route(_args.route)
 	if _args.has("shots"):
@@ -380,7 +382,7 @@ func _eclat(o: Vector3, mat: int, f: float) -> void:
 	var p: CPUParticles3D = poussieres[int(_t * 60) % poussieres.size()]
 	p.position = o
 	p.direction = Vector3.UP
-	p.color = [Color("f0cfa8"), Color("e0b080"), Color("ffe08a"), Color("d8f4ff"), Color("ffb0a8"), Color("ffffff")][mat]
+	p.color = [Color("f0cfa8"), Color("e0b080"), Color("ffe08a"), Color("d8f4ff"), Color("ffb0a8"), Color("ffffff"), Color("58c98a"), Color("ffffff")][mat]
 	p.initial_velocity_max = clampf(f * 0.45, 1.2, 5.0)
 	p.restart()
 
