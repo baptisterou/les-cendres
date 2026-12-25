@@ -2,13 +2,13 @@ class_name Bernard
 extends Node3D
 ## Bernard l'ermite, sa bouilloire et son ancre.
 
-const COULEURS := [
-	{"nom": "Émail bleu", "corps": Color("2fa3a8"), "bas": Color("23808a"), "faut": 0},
-	{"nom": "Rouge cerise", "corps": Color("d8433f"), "bas": Color("a9302f"), "faut": 3},
-	{"nom": "Jaune soleil", "corps": Color("f3b52e"), "bas": Color("cf8c1c"), "faut": 6},
-	{"nom": "Nuit étoilée", "corps": Color("39407f"), "bas": Color("272c5c"), "faut": 9},
-	{"nom": "Nacre", "corps": Color("f7dfe6"), "bas": Color("dcb6cc"), "faut": 12},
-	{"nom": "Or de Lune", "corps": Color(1.0, 0.80, 0.33, 0.85), "bas": Color("d99a2b"), "faut": -1},
+const COULEURS := [      # ouverte quand « faut » niveaux ont au moins la médaille « rang »
+	{"nom": "Émail bleu", "corps": Color("2fa3a8"), "bas": Color("23808a"), "faut": 0, "rang": 1},
+	{"nom": "Rouge cerise", "corps": Color("d8433f"), "bas": Color("a9302f"), "faut": 1, "rang": 1},
+	{"nom": "Jaune soleil", "corps": Color("f3b52e"), "bas": Color("cf8c1c"), "faut": 3, "rang": 1},
+	{"nom": "Nuit étoilée", "corps": Color("39407f"), "bas": Color("272c5c"), "faut": 5, "rang": 1},
+	{"nom": "Nacre", "corps": Color("f7dfe6"), "bas": Color("dcb6cc"), "faut": 3, "rang": 3},
+	{"nom": "Or de Lune", "corps": Color(1.0, 0.80, 0.33, 0.85), "bas": Color("d99a2b"), "faut": 3, "rang": 4},
 ]
 const LONGUEUR := 2.35
 const CRABE := Color("ff7a45")
@@ -18,6 +18,7 @@ var mat_doux: ShaderMaterial
 var corps := Node3D.new()
 var bouilloire: MeshInstance3D
 var yeux: Array = []
+var _bete: MeshInstance3D
 var pupilles: Array = []
 var paupieres: Array = []
 var bras: Array = []
@@ -27,18 +28,15 @@ var _vclin := 2.0
 var _peur := 0.0
 var _regard := Vector3.ZERO
 var _secousse := 0.0
+var _etire := 0.0
 var tension := 0.0            # le ressort qu'on arme en visant
+var joie := 0.0               # il saute sur place à l'arrivée
 var vrille := 0.0             # tour complet de la relance, en radians
 
 
-func construire(base: ShaderMaterial) -> void:
-	mat = base.duplicate()
-	mat.set_shader_parameter("rugosite", 0.22)
-	mat.set_shader_parameter("brillance", 0.7)
-	mat.set_shader_parameter("echelle", 0.0)
-	mat.set_shader_parameter("force_lisere", 0.5)
-	mat_doux = mat.duplicate()
-	mat_doux.set_shader_parameter("rugosite", 0.55)
+func construire(amb: Ambiance) -> void:
+	mat = amb.matiere({"rugosite": 0.16, "brillance": 0.8, "relief": 0.0, "force_lisere": 0.45, "reflet": 0.75, "echelle": 0.02, "caustique": 0.0, "vent": 0.0})
+	mat_doux = amb.matiere({"rugosite": 0.5, "brillance": 0.5, "relief": 0.0, "force_lisere": 0.55, "reflet": 0.16, "echelle": 0.02, "caustique": 0.0, "vent": 0.0})
 	add_child(corps)
 	add_child(ancre)
 	peindre(0)
@@ -56,7 +54,6 @@ func peindre(i: int) -> void:
 	m.tour(t, [Vector2(0, -0.47), Vector2(0.30, -0.47), Vector2(0.36, -0.44)], Color("3a3440"), 28, false)
 	m.tour(t, [Vector2(0.36, -0.44), Vector2(0.46, -0.32), Vector2(0.50, -0.14)], k.bas, 28)
 	m.tour(t, [Vector2(0.50, -0.14), Vector2(0.505, -0.02), Vector2(0.48, 0.12), Vector2(0.42, 0.24), Vector2(0.33, 0.32)], h, 28)
-	m.tore(Vector3(0, -0.14, 0), 0.0, 0.0, h, 3, 3)
 	# filet blanc, col doré
 	m.tour(t, [Vector2(0.503, -0.17), Vector2(0.522, -0.14), Vector2(0.508, -0.11)], Color("fff6e6"), 28)
 	m.tour(t, [Vector2(0.33, 0.31), Vector2(0.37, 0.335), Vector2(0.34, 0.37), Vector2(0.27, 0.36), Vector2(0.24, 0.20)], Color("efc25a"), 28)
@@ -99,7 +96,8 @@ func _crabe() -> void:
 			var c := Vector3(s * (0.47 + 0.02 * i), 0.22, 0.24 - i * 0.26)
 			m.cylindre(a, b, 0.035, 0.03, CRABE.darkened(0.08), 7)
 			m.cylindre(b, c, 0.03, 0.01, CRABE.darkened(0.15), 7)
-	corps.add_child(m.instance(mat_doux))
+	_bete = m.instance(mat_doux)
+	corps.add_child(_bete)
 	for s in [-1.0, 1.0]:
 		var o := Maille.new(1)
 		o.sphere(Vector3.ZERO, 0.115, Color(1, 1, 1, 0.92), 16, 10)
@@ -166,12 +164,17 @@ func _ancre() -> void:
 	ancre.add_child(m.instance(mat_doux))
 
 
+## Bouilloire et bête, sans l'ancre : la forme du fantôme.
+func silhouette() -> Array:
+	return [bouilloire.mesh, _bete.mesh]
+
+
 func choc(f: float) -> void:
 	_secousse = minf(1.0, f / 10.0)
 
 
 func poser(b: Vector2, h: Vector2, vit: Vector2, appui: bool, dt: float) -> void:
-	corps.position = Vector3(b.x, b.y, 0)
+	corps.position = Vector3(b.x, b.y + joie * absf(sin(Time.get_ticks_msec() * 0.007)) * 0.45, 0)
 	var d := h - b
 	var l := d.length()
 	var u := d / l if l > 0.08 else Vector2.UP * -1.0
@@ -183,6 +186,9 @@ func poser(b: Vector2, h: Vector2, vit: Vector2, appui: bool, dt: float) -> void
 	_secousse = move_toward(_secousse, 0.0, dt * 4.0)
 	corps.scale = Vector3(1.0 + _secousse * 0.12, 1.0 - _secousse * 0.16, 1.0 + _secousse * 0.12)
 	corps.scale *= Vector3(1.0 + tension * 0.14, 1.0 - tension * 0.22, 1.0 + tension * 0.14)
+	# étiré par la vitesse
+	_etire = lerpf(_etire, 0.0 if appui else clampf(absf(vit.y) * 0.013 - 0.02, 0.0, 0.16), 1.0 - exp(-dt * 10.0))
+	corps.scale *= Vector3(1.0 - _etire * 0.6, 1.0 + _etire, 1.0 - _etire * 0.6)
 	# ancre : proche du plan de jeu, manche devant la bouilloire
 	var pa := Vector3(h.x, h.y, 0.12)
 	var poignee := Vector3(b.x + u.x * 0.1, b.y + 0.22 + u.y * 0.1, 0.56)

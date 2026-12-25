@@ -29,9 +29,6 @@ ecrire(s("glace"), .3 * n(bruit(.5, 3000, 12000, 50)) + modes(.5, [1760, 2637, 4
 ecrire(s("neige"), n(bruit(.22, 700, 4500, 24)) * (1 + .5 * np.sin(2 * np.pi * 55 * t(.22))))
 x = t(.45); ecrire(s("gomme"), np.sin(2 * np.pi * (120 * x + 70 * (1 - np.exp(-x * 14)) / 14 * 6 + 6 * np.sin(2 * np.pi * 9 * x) / 9)) * np.exp(-x * 9))
 ecrire(s("corps"), modes(.7, [262, 611, 987, 1480], [9, 12, 15, 20], [1, .7, .5, .25]) + .4 * n(bruit(.7, 80, 900, 40)))
-x = t(1.2); ecrire(s("coquille"), sum(np.where(x > d, np.sin(2 * np.pi * f * (x - d)) * np.exp(-(x - d) * 5) * (1 - np.exp(-(x - d).clip(0) * 400)), 0) for d, f in [(0, 784), (.08, 988), (.16, 1175), (.26, 1568)]))
-x = t(1.3); f = 1150 + 750 * np.minimum(x / .35, 1) + 25 * np.sin(2 * np.pi * 14 * x)
-ecrire(s("siffle"), (np.sin(2 * np.pi * np.cumsum(f) / R) + .4 * n(filtre(rng.standard_normal(len(x)), 1500, 4000))) * np.minimum(x / .15, 1) * np.clip((1.3 - x) / .5, 0, 1), .5)
 x = t(2.6); ecrire(s("zone"), sum(np.where(x > d, np.sin(2 * np.pi * f * (x - d)) * np.exp(-(x - d).clip(0) * 2.2), 0) * a for d, f, a in [(0, 392, 1), (.12, 494, .8), (.24, 587, .8), (.4, 784, .9), (.4, 1568, .2)]))
 x = t(.06); ecrire(s("clic"), np.sin(2 * np.pi * 900 * x) * np.exp(-x * 90), .5)
 def boucle(x, f=.5):
@@ -94,6 +91,22 @@ mi = [57, 60, 62, 64, 67, 69, 72, 74, 76]
 composer("hauteurs", 76, [Am, F, C, Em, Am, Dm, F, Em, F, C, Dm, Am], mi, boite, .42, 12, 700, False)
 ly = [60, 62, 64, 66, 67, 71, 74, 76, 78]
 composer("ciel", 60, [[36, 60, 64, 71], [38, 62, 66, 69], [40, 59, 64, 67], [36, 60, 67, 74], [43, 59, 62, 66], [38, 57, 62, 66], [36, 60, 64, 71], [38, 62, 66, 69]], ly, boite, .34, 12, 1100, False)
+# un air par monde
+def cloche(m, d=3.2):
+    x = t(d); f = hz(m)
+    return (np.sin(2 * np.pi * f * x) + .5 * np.sin(2 * np.pi * 2.76 * f * x) * np.exp(-x * 5) + .25 * np.sin(2 * np.pi * 5.4 * f * x) * np.exp(-x * 11)) * np.exp(-x * 2.4) * (1 - np.exp(-x * 1200))
+def flute(m, d=1.5):
+    x = t(d); f = hz(m) * (1 + .006 * np.sin(2 * np.pi * 5.2 * x) * np.minimum(x / .4, 1))
+    p = 2 * np.pi * np.cumsum(f) / R
+    return (np.sin(p) + .22 * np.sin(2 * p) + .06 * n(filtre(rng.standard_normal(len(x)), 1500, 5000))) * np.minimum(x / .06, 1) * np.clip((d - x) / .5, 0, 1) * .8
+def corde(m, d=1.6):
+    x = t(d); f = hz(m)
+    return sum(np.sin(2 * np.pi * f * k * x) / k * np.exp(-x * (2.2 + k * 1.6)) for k in range(1, 8)) * (1 - np.exp(-x * 1500))
+sol = [55, 58, 60, 62, 65, 67, 70, 72, 74]
+composer("recif", 70, [[34, 58, 62, 65], [39, 55, 58, 62], [31, 55, 58, 62], [41, 57, 60, 65], [34, 58, 62, 69], [39, 58, 62, 67], [36, 55, 58, 63], [41, 57, 60, 65]], sol, boite, .5, 12, 800, True)
+composer("foret", 104, [[38, 57, 62, 66], [43, 55, 59, 62], [35, 54, 59, 62], [45, 57, 61, 64], [38, 57, 62, 66], [40, 55, 59, 64], [43, 55, 59, 62], [45, 57, 61, 64]] * 2, [62, 64, 66, 69, 71, 74, 76, 78, 81], flute, .42, 0, 900, True)
+composer("ville", 120, [[40, 55, 59, 64], [45, 57, 60, 64], [47, 54, 59, 63], [40, 55, 59, 64], [36, 55, 60, 64], [38, 54, 57, 62], [43, 55, 59, 62], [47, 54, 57, 63]] * 2, [64, 66, 67, 69, 71, 74, 76, 78, 79], cloche, .6, 0, 700, True)
+composer("volcan", 98, [[33, 57, 60, 64], [33, 55, 58, 62], [29, 53, 57, 60], [31, 55, 58, 62], [33, 57, 60, 64], [38, 57, 62, 65], [34, 53, 58, 62], [40, 56, 59, 64]] * 2, [57, 58, 60, 62, 64, 65, 67, 69, 72], corde, .7, 0, 600, True)
 # fanfare douce de fin
 x = np.zeros((int(R * 9), 2))
 for i, m in enumerate([60, 64, 67, 72, 76, 79, 84, 79, 84, 88]):

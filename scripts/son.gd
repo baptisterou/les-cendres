@@ -12,17 +12,18 @@ var _pistes: Array = []
 var _vent: AudioStreamPlayer
 var _racle: AudioStreamPlayer
 var _piste := 0
+var piste := -1               # musique du monde, sinon elle suit l'altitude
 var _dernier := {}
 
 
 func _ready() -> void:
-	for f in ["pierre", "bois", "metal", "glace", "gomme", "neige", "corps", "coquille", "siffle", "zone", "clic", "vague", "fin", "perle", "bond", "bulle", "pique", "lanterne"]:
+	for f in ["pierre", "bois", "metal", "glace", "gomme", "neige", "corps", "zone", "clic", "vague", "fin", "bond", "bulle", "pique", "lanterne"]:
 		_flux[f] = load("res://assets/sfx/%s.wav" % f)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_voix.append(p)
-	for f in ["plage", "hauteurs", "ciel"]:
+	for f in ["plage", "hauteurs", "ciel", "recif", "foret", "ville", "volcan"]:
 		var p := AudioStreamPlayer.new()
 		var s: AudioStreamOggVorbis = load("res://assets/music/%s.ogg" % f)
 		s.loop = true
@@ -32,7 +33,6 @@ func _ready() -> void:
 		_pistes.append(p)
 	_vent = _boucle("vent")
 	_racle = _boucle("racle")
-	_pistes[0].play()
 
 
 func _boucle(f: String) -> AudioStreamPlayer:
@@ -67,8 +67,8 @@ func ambiance(alt: float, vitesse: float, racle: float, dt: float) -> void:
 	_vent.pitch_scale = 0.8 + clampf(vitesse * 0.025, 0.0, 0.6)
 	var r := clampf(racle * 0.08, 0.0, 0.4) * volume_sons
 	_racle.volume_db = linear_to_db(maxf(lerpf(db_to_linear(_racle.volume_db), r, 0.35), 0.001))
-	_piste = 0 if alt < 36.0 else (1 if alt < 86.0 else 2)
-	for i in 3:
+	_piste = piste if piste >= 0 else (0 if alt < 36.0 else (1 if alt < 86.0 else 2))
+	for i in _pistes.size():
 		var p: AudioStreamPlayer = _pistes[i]
 		var cible := 0.55 * volume_musique if i == _piste else 0.0
 		var x := move_toward(db_to_linear(p.volume_db), cible, dt * 0.25)

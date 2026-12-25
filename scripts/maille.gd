@@ -6,6 +6,10 @@ var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()
 var alea := RandomNumberGenerator.new()
+# souplesse au vent : [premier sommet, fin, hauteur d'attache, force par mètre]
+var _souples: Array = []
+var _uv_fixes := {}
+var ombrage := 0.0            # assombrit le bas de la pièce, en douceur
 
 
 func _init(graine := 1) -> void:
@@ -18,10 +22,52 @@ func maille() -> ArrayMesh:
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	a[Mesh.ARRAY_COLOR] = c
+	a[Mesh.ARRAY_TEX_UV] = _uv()
 	var m := ArrayMesh.new()
 	if v.size() > 0:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
+
+
+func _uv() -> PackedVector2Array:
+	var u := PackedVector2Array()
+	u.resize(v.size())
+	u.fill(Vector2(0, 1))
+	if ombrage > 0.0 and v.size() > 0:
+		var y0 := INF
+		var y1 := -INF
+		for p in v:
+			y0 = minf(y0, p.y)
+			y1 = maxf(y1, p.y)
+		var h := maxf(y1 - y0, 0.01)
+		for i in v.size():
+			u[i].y = 1.0 - ombrage * (1.0 - smoothstep(0.0, 0.85, (v[i].y - y0) / h))
+	for s in _souples:
+		for i in range(s[0], s[1]):
+			u[i].x = absf(v[i].y - s[2]) * s[3]
+	for i in _uv_fixes:
+		u[i] = _uv_fixes[i]
+	return u
+
+
+## Rectangle vertical penché, face à la caméra, pour les voiles de lumière : UV de 0 à 1.
+func voile(o: Vector3, l: float, h: float, penche: float, col: Color) -> void:
+	var b := Basis(Vector3.BACK, penche)
+	var p := []
+	for k in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		p.append([o + b * Vector3((k.x - 0.5) * l, (k.y - 0.5) * h, 0), k])
+	for i in [0, 2, 1, 0, 3, 2]:
+		_uv_fixes[v.size()] = p[i][1]
+		v.append(p[i][0])
+		n.append(Vector3.BACK)
+		c.append(col)
+
+
+## Tout ce que f ajoute se balance au vent, attaché à la hauteur y.
+func souple(y: float, force: float, f: Callable) -> void:
+	var d := v.size()
+	f.call()
+	_souples.append([d, v.size(), y, force])
 
 
 func instance(mat: Material, ombre := true) -> MeshInstance3D:

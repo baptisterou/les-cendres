@@ -21,47 +21,31 @@ const CHUTES := [
 	"Le chemin n'a pas bougé. C'est déjà ça.",
 	"On ne perd pas la hauteur. On la prête.",
 	"La bouilloire en a vu d'autres.",
-	"Respire. La montagne n'est pas pressée.",
 	"Ce que tes mains ont appris n'est pas tombé.",
 	"Les vagues recommencent depuis toujours.",
 	"Une chute de plus, une histoire de plus.",
 	"Personne n'a rien vu. Enfin, sauf les mouettes.",
 ]
 
-const GRANDES := [
-	"Tout en bas. Le sable t'avait gardé la place.",
-	"C'était haut. Tu y es allé une fois, tu sais donc le faire.",
-	"Pleure un peu si tu veux. L'eau salée manque par ici.",
-	"La plus longue des vagues commence par une goutte.",
-]
-
-const COQUILLAGES := [
-	"« Je t'entends respirer. » La mer",
-	"« J'ai laissé du sel sur tes souvenirs. »",
-	"« Les bateaux me chatouillaient. »",
-	"« Je suis montée trop haut, un soir de grande marée. »",
-	"« La Lune m'a tirée par la manche. »",
-	"« Elle se sentait seule, là-haut. »",
-	"« J'ai emporté le bain, pardon. »",
-	"« Ici, il n'y a pas de poissons. Ça me manque. »",
-	"« Quelqu'un allume encore le phare ? »",
-	"« J'ai froid quand je ne bouge plus. »",
-	"« Je vois une petite bouilloire. »",
-	"« Encore un peu. Je t'attends. »",
-]
-
+# ce que Bernard rapporte de chaque monde : [au moment d'arriver, sur l'écran des temps]
 const FIN := [
-	"La Lune ouvre la main.",
-	"Et la mer rentre à la maison.",
+	["La Lune ouvre la main.", "Et la mer rentre à la maison."],
+	["La baleine ouvre un œil.", "La mer a retrouvé son chant."],
+	["Grand-Vent s'ébroue et bâille.", "La mer a retrouvé son souffle."],
+	["Un coup. Un seul.", "La mer sait enfin quand venir."],
+	["Le cœur du volcan se remet à battre.", "La mer a retrouvé sa chaleur."],
 ]
 
-# mode Élan : une seule fois chacune, au moment où elles servent
+# une seule fois chacune, au moment où elles servent
 const ASTUCES := {
 	"air": "En l'air, tire encore : Bernard se relance une fois.",
-	"oursin": "Les oursins repoussent. La trajectoire rougit quand elle en touche un.",
-	"algues": "L'ancre ne tient pas sur les algues vertes.",
-	"bulle": "Une bulle te porte. Prends ton temps, puis bondis.",
+	"oursin": "Les piquants repoussent. Passe au large.",
+	"algues": "L'ancre ne tient pas ici. Ça glisse.",
+	"bulle": "Une bulle te porte. Vise, puis bondis.",
 	"balise": "Lanterne allumée : si tu tombes, une bulle te ramène ici.",
-	"rebond": "Le caoutchouc renvoie haut. Vise pendant le vol.",
-	"precision": "Plus on monte, moins l'ancre pardonne. Vise juste.",
+	"rebond": "Ça renvoie haut. Vise pendant le vol.",
+	"friable": "Celle-ci cède sous Bernard. Ne traîne pas.",
+	"rouage": "Le rouage t'emporte. Lâche au bon moment.",
+	"souffle": "Le courant te porte. Laisse-toi pousser.",
+	"lave": "La lave monte. Elle n'attend pas.",
 }

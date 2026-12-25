@@ -1,21 +1,21 @@
 class_name Elan
 extends Physique
-## Le mode par défaut : on vise, on lâche, Bernard bondit et l'ancre s'accroche toute seule.
+## On vise, on lâche, Bernard bondit et l'ancre s'accroche toute seule.
 ## Une seule relance en l'air, rendue à chaque prise. Uniquement + - * / sqrt, comme
 ## Physique, pour que tools/elan.cpp rejoue exactement les mêmes bonds.
 
 const PAS_S := 3
 const DTE := 1.0 / 180.0
-const GE := 22.0
-const VBOND := 13.0           # bond maximal : 3,8 m de haut, 7,7 m de large
+const GE := 22.0              # avec un bond à 13 m/s : 3,8 m de haut, 7,7 m de large
 const VMINI := 0.35           # part de vitesse d'un bond à peine tiré
 const RELANCE := 0.88         # force de la relance en l'air
-const VCHUTE := 21.0
+const TENUE := 1.7            # secondes avant qu'une prise friable cède
+const VCOURANT := 9.0         # un courant n'accélère pas au-delà
 const RBULLE := 0.95
 const REBOND := 13.0
 enum { VOL, PRISE, BULLE }
 
-# matières propres à ce mode : 6 algues (on glisse), 7 paroi invisible
+# matières en plus : 6 algues (on glisse), 7 paroi invisible
 var mode := VOL
 var relance := true
 var sol := 0                  # images restantes où l'on peut bondir d'une surface glissante
@@ -24,10 +24,14 @@ var nx := 0.0
 var ny := 1.0
 var bulles: Array = []        # {x, y, dx, dy, periode, phase, px, py, eteinte}
 var oursins: Array = []       # {x, y, r, dx, dy, periode, phase, px, py}
+var courants: Array = []
+var niv: Niveau
 var bulle := -1
 var pique := false            # vient de toucher un oursin
 var accroche := false         # vient de s'accrocher
 var rebondi := false
+var cede := false             # la prise vient de lâcher
+var porte := false            # un courant le pousse
 var _mob := -1
 var _ox := 0.0
 var _oy := 0.0
@@ -37,6 +41,8 @@ var _air := 0.0               # temps depuis le dernier bond
 
 
 func installer(niveau: Niveau) -> void:
+	niv = niveau
+	courants = niveau.courants
 	charger(niveau.pieces)
 	bulles = niveau.bulles.duplicate(true)
 	oursins = niveau.oursins.duplicate(true)
@@ -50,13 +56,17 @@ func installer(niveau: Niveau) -> void:
 
 ## Aide à l'accroche : généreuse en bas, nulle tout en haut. C'est elle qui fait
 ## venir la difficulté par la précision, sans toucher aux commandes.
-static func aide(y: float) -> float:
-	var a := 0.30 * (1.0 - (y - 14.0) / 76.0)
-	if a > 0.30:
-		return 0.30
-	if a < 0.02:
-		return 0.02
-	return a
+func aide(y: float) -> float:
+	var u := (y - niv.aide_y.x) / (niv.aide_y.y - niv.aide_y.x)
+	if u < 0.0:
+		u = 0.0
+	elif u > 1.0:
+		u = 1.0
+	return niv.aide_bas + (niv.aide_haut - niv.aide_bas) * u
+
+
+func _poids(y: float) -> float:
+	return GE * niv.pesanteur * (gravite(y) / G if niv.lune else 1.0)
 
 
 func placer(x: float, y: float, ox := 0.5, oy := -0.3) -> void:
@@ -67,6 +77,16 @@ func placer(x: float, y: float, ox := 0.5, oy := -0.3) -> void:
 	bulle = -1
 	_mob = -1
 	_air = 1.0
+
+
+## Tout revient à l'instant zéro, pour une nouvelle course.
+func remise() -> void:
+	temps = 0.0
+	for m in mobiles:
+		m.absent = 0.0
+		m.use = 0.0
+	for b in bulles:
+		b.eteinte = 0.0
 
 
 func peut() -> bool:
@@ -96,7 +116,7 @@ func _depart(dx: float, dy: float) -> PackedFloat64Array:
 			var l := sqrt(dx * dx + dy * dy)
 			dx = dx / l
 			dy = dy / l
-	var v := VBOND * (VMINI + (1.0 - VMINI) * p)
+	var v := niv.vbond * (VMINI + (1.0 - VMINI) * p)
 	if mode == VOL and sol <= 0:
 		v = v * RELANCE
 	return PackedFloat64Array([dx * v, dy * v])
@@ -120,20 +140,28 @@ func bondir(dx: float, dy: float) -> bool:
 	return true
 
 
+## Un courant à période (geyser) souffle la moitié du temps.
+static func souffle(c: Dictionary, t: float) -> bool:
+	return c.periode <= 0.0 or onde(t / c.periode + c.phase) > 0.0
+
+
 func _onde_de(o: Dictionary, t: float) -> float:
 	return onde(t / o.periode + o.phase)
 
 
 ## Avance d'une image, ralentie par k (visée en l'air).
 func avancer(k := 1.0) -> void:
-	choc_h = 0.0; choc_b = 0.0; mat_h = -1; mat_b = -1; glisse = 0.0
-	pique = false; accroche = false; rebondi = false
+	choc_h = 0.0; choc_b = 0.0; mat_h = -1; mat_b = -1;
+	pique = false; accroche = false; rebondi = false; cede = false; porte = false
 	image += 1
 	temps += k / 60.0
 	for m in mobiles:
 		var o := _onde_de(m, temps)
-		m.ox = m.dx * o
-		m.oy = m.dy * o
+		var o2 := onde(temps / m.periode + m.phase + 0.25)
+		m.ox = m.dx * o + m.dx2 * o2
+		m.oy = m.dy * o + m.dy2 * o2
+		if m.absent > 0.0:
+			m.absent -= k / 60.0
 	for b in bulles:
 		var o := _onde_de(b, temps)
 		b.px = b.x + b.dx * o
@@ -151,8 +179,29 @@ func avancer(k := 1.0) -> void:
 		var x := _ox
 		var y := _oy
 		if _mob >= 0:
-			x += mobiles[_mob].ox
-			y += mobiles[_mob].oy
+			var m: Dictionary = mobiles[_mob]
+			if m.tour != 0.0:
+				# l'engrenage emporte la prise
+				var rx: float = _ox - m.cx
+				var ry: float = _oy - m.cy
+				_ox = m.cx + rx * m.tc - ry * m.ts
+				_oy = m.cy + rx * m.ts + ry * m.tc
+				rx = nx
+				nx = rx * m.tc - ny * m.ts
+				ny = rx * m.ts + ny * m.tc
+				x = _ox
+				y = _oy
+			x += m.ox
+			y += m.oy
+			if m.friable:
+				m.use += k / 60.0
+				if m.use > TENUE:
+					m.use = 0.0
+					m.absent = 2.5
+					mode = VOL
+					_mob = -1
+					cede = true
+					return
 		bx += (x - bx) * 0.4
 		by += (y - by) * 0.4
 		mat_h = 0
@@ -172,9 +221,14 @@ func avancer(k := 1.0) -> void:
 	var dt := DTE * k
 	for s in PAS_S:
 		_air += dt
-		bvy -= GE * gravite(by) / G * dt
-		if bvy < -VCHUTE:
-			bvy = -VCHUTE
+		bvy -= _poids(by) * dt
+		for c in courants:
+			if bx > c.x0 and bx < c.x1 and by > c.y0 and by < c.y1 and souffle(c, temps) and bvx * c.ux + bvy * c.uy < VCOURANT:
+				bvx += c.ux * c.force * dt
+				bvy += c.uy * c.force * dt
+				porte = true
+		if bvy < -niv.vchute:
+			bvy = -niv.vchute
 		bx += bvx * dt
 		by += bvy * dt
 		_oursins()
@@ -232,7 +286,7 @@ func _contacts() -> void:
 		var m: Dictionary = mobiles[i]
 		var x: float = bx - m.ox
 		var y: float = by - m.oy
-		if x > m.x0 and x < m.x1 and y > m.y0 and y < m.y1:
+		if m.absent <= 0.0 and x > m.x0 and x < m.x1 and y > m.y0 and y < m.y1:
 			var s: PackedFloat64Array = m.segs
 			for k in range(0, s.size(), 4):
 				if _proche(bx - m.ox, by - m.oy, s[k], s[k + 1], s[k + 2], s[k + 3], RB):
@@ -252,7 +306,7 @@ func _contacts() -> void:
 		var m: Dictionary = mobiles[i]
 		var x: float = bx - m.ox
 		var y: float = by - m.oy
-		if m.mat != 4 and x > m.x0 and x < m.x1 and y > m.y0 and y < m.y1:
+		if m.absent <= 0.0 and m.mat != 4 and x > m.x0 and x < m.x1 and y > m.y0 and y < m.y1:
 			var s: PackedFloat64Array = m.segs
 			for k in range(0, s.size(), 4):
 				if _proche(bx - m.ox, by - m.oy, s[k], s[k + 1], s[k + 2], s[k + 3], RB + a) and _ny > 0.15:
@@ -306,47 +360,10 @@ func _agripper(mat: int, mob: int) -> void:
 	_ox = bx + _nx * _pen
 	_oy = by + _ny * _pen
 	if mob >= 0:
+		mobiles[mob].use = 0.0
 		_ox -= mobiles[mob].ox
 		_oy -= mobiles[mob].oy
 	bvx = 0.0
 	bvy = 0.0
 	relance = true
 	accroche = true
-
-
-## Trajectoire exacte du bond visé : [points, prise trouvée, oursin touché].
-func predire(dx: float, dy: float, duree: float) -> Array:
-	var s := [bx, by, bvx, bvy, mode, relance, sol, temps, nx, ny, bulle, _mob, _ox, _oy, _air, image, choc_h, choc_b, mat_h, mat_b, pique, accroche, rebondi]
-	var et := PackedFloat64Array()
-	for b in bulles:
-		et.append(b.eteinte)
-	var pts := PackedVector2Array([Vector2(bx, by)])
-	bondir(dx, dy)
-	var pris := false
-	var danger := false
-	for i in int(duree * 60.0):
-		avancer()
-		pts.append(Vector2(bx, by))
-		if mode != VOL:
-			pris = true
-			pts.append(Vector2(_ox + (mobiles[_mob].ox if _mob >= 0 else 0.0), _oy + (mobiles[_mob].oy if _mob >= 0 else 0.0)) if mode == PRISE else Vector2(bulles[bulle].px, bulles[bulle].py))
-			break
-		if pique or by < -6.0:
-			danger = pique
-			break
-	bx = s[0]; by = s[1]; bvx = s[2]; bvy = s[3]; mode = s[4]; relance = s[5]; sol = s[6]; temps = s[7]
-	nx = s[8]; ny = s[9]; bulle = s[10]; _mob = s[11]; _ox = s[12]; _oy = s[13]; _air = s[14]; image = s[15]
-	choc_h = s[16]; choc_b = s[17]; mat_h = s[18]; mat_b = s[19]; pique = s[20]; accroche = s[21]; rebondi = s[22]
-	for i in bulles.size():
-		bulles[i].eteinte = et[i]
-	# les mobiles reprennent leur place de l'instant présent
-	for m in mobiles:
-		var o := _onde_de(m, temps)
-		m.ox = m.dx * o
-		m.oy = m.dy * o
-	for l in [bulles, oursins]:
-		for b in l:
-			var o := _onde_de(b, temps)
-			b.px = b.x + b.dx * o
-			b.py = b.y + b.dy * o
-	return [pts, pris, danger]

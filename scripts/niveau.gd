@@ -7,8 +7,8 @@ const DEPART := Vector2(0.0, 0.5)
 const LUNE := Vector2(1.9, 118.0)   # centre du creux du croissant
 
 
-static func est_arrive(x: float, y: float) -> bool:
-	return absf(x - LUNE.x) < 3.0 and y > 113.5 and y < 117.5
+func arrive(x: float, y: float) -> bool:
+	return but.has_point(Vector2(x, y))
 
 const ZONES := [
 	{"y": -99.0, "nom": "La plage sans mer"},
@@ -21,22 +21,44 @@ const ZONES := [
 	{"y": 104.5, "nom": "La Lune"},
 ]
 
-# coquillages : hors du chemin facile
-const COQUILLAGES := [
-	Vector2(-11.0, 1.0), Vector2(13.2, 0.7), Vector2(17.6, 9.4), Vector2(2.0, 6.9),
-	Vector2(-6.4, 13.4), Vector2(18.6, 24.4), Vector2(-5.4, 37.4), Vector2(14.2, 45.0),
-	Vector2(-7.6, 64.0), Vector2(16.4, 73.2), Vector2(-5.6, 78.6), Vector2(17.6, 95.0),
+## Les niveaux, tous ouverts. Le premier est bâti ici, les autres dans scripts/mondes/.
+## temps : secondes pour l'argent, l'or et le diamant (finir donne le bronze).
+const MONDES := [
+	{"id": "montagne", "nom": "La montagne sans mer", "quete": "Rendre la mer", "plan": "", "temps": [330.0, 200.0, 130.0], "teinte": "d98a72"},
+	{"id": "recif", "nom": "Le Grand Récif", "quete": "Retrouver son chant", "plan": "res://scripts/mondes/recif.gd", "temps": [210.0, 125.0, 80.0], "teinte": "1c7fa8"},
+	{"id": "foret", "nom": "La forêt des champignons", "quete": "Retrouver son souffle", "plan": "res://scripts/mondes/foret.gd", "temps": [190.0, 110.0, 70.0], "teinte": "2f7a70"},
+	{"id": "ville", "nom": "La ville-horloge", "quete": "Retrouver son heure", "plan": "res://scripts/mondes/ville.gd", "temps": [240.0, 140.0, 90.0], "teinte": "5a4480"},
+	{"id": "volcan", "nom": "Le volcan qui ronfle", "quete": "Retrouver son feu", "plan": "res://scripts/mondes/volcan.gd", "temps": [200.0, 120.0, 75.0], "teinte": "7a2c34"},
 ]
 
+var monde := 0
+var depart := DEPART
+var but := Rect2(-1.1, 113.5, 6.0, 4.0)   # se poser ici termine le niveau
+var zones: Array = ZONES
+var piste := -1                           # musique imposée, sinon selon l'altitude
+# réglages du bond, lus par Elan
+var pesanteur := 1.0
+var lune := true                          # la pesanteur faiblit en approchant de la Lune
+var vbond := 13.0
+var vchute := 21.0
+var aide_bas := 0.32
+var aide_haut := 0.07
+var aide_y := Vector2(14, 90)
+var lave := {}                            # {"y": départ, "v": m/s, "ecart": distance maximale sous Bernard}
+var courants: Array = []                  # {x0, y0, x1, y1, ux, uy, force, periode, phase}
 var pieces: Array = []
-var bulles: Array = []       # le mode Élan seulement : bulles, oursins, balises
+var bulles: Array = []       
 var oursins: Array = []
 var balises: Array = []
 var _dy := 0.0
 
 
-## origine : la montagne d'origine, nue, pour l'ancre qu'on manie à la main.
-func _init(origine := false) -> void:
+func _init(monde_ := 0) -> void:
+	monde = monde_
+	if monde > 0:
+		piste = 2 + monde
+		load(MONDES[monde].plan).new().batir(self)
+		return
 	# parois invisibles du monde
 	_p("", 0, [28, 34, 29, 34, 29, 146, 28, 146])
 	_p("", 0, [-17, 60, -16, 60, -16, 146, -17, 146])
@@ -50,8 +72,7 @@ func _init(origine := false) -> void:
 	_ciel()
 	_lune()
 	_dy = 0.0
-	if not origine:
-		_elan()
+	_elan()
 
 
 func _p(skin: String, mat: int, pts: Array, opts := {}) -> Dictionary:
@@ -231,7 +252,7 @@ func _lune() -> void:
 	_p("lune", 0, c)
 
 
-# ---------- mode Élan ----------
+# ---------- ce qui se touche ----------
 
 func _bulle(x: float, y: float, dx := 0.0, dy := 0.0, periode := 6.0, phase := 0.0) -> void:
 	bulles.append({"x": x, "y": y, "dx": dx, "dy": dy, "periode": periode, "phase": phase})
@@ -298,7 +319,6 @@ func _elan() -> void:
 	_oursin(9.4, 70.2)
 	_oursin(13.6, 73.75)
 	_oursin(10.2, 77.55, 0.38, 1.0, 0.0, 4.5)
-	_oursin(1.6, 81.2)
 	_oursin(-4.9, 83.15)
 	_oursin(1.5, 85.0, 0.38, 1.2, 0.0, 4.5)
 	_oursin(5.2, 86.8)
@@ -317,6 +337,35 @@ func _elan() -> void:
 	_oursin(5.1, 117.0)
 	for b in [[22.2, 8.55], [12.7, 12.4], [-2.0, 22.5], [15.8, 27.85], [1.0, 33.85], [2.4, 36.2], [9.8, 41.4],
 			[-5.4, 51.05], [-7.2, 63.2], [11.0, 69.85], [6.2, 79.05], [7.0, 86.5], [15.2, 90.9], [1.7, 97.6], [8.8, 105.75]]:
+		balises.append(Vector2(b[0], b[1]))
+
+
+func _courant(x0: float, y0: float, x1: float, y1: float, ux: float, uy: float, force: float, periode := 0.0, phase := 0.0) -> void:
+	courants.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "ux": ux, "uy": uy, "force": force, "periode": periode, "phase": phase})
+
+
+## Mouvement d'une pièce : va-et-vient (dx, dy), ronde si (dx2, dy2) s'y ajoute en quart de tour.
+static func bouge(dx: float, dy: float, periode: float, phase := 0.0, dx2 := 0.0, dy2 := 0.0) -> Dictionary:
+	return {"mobile": {"dx": dx, "dy": dy, "dx2": dx2, "dy2": dy2, "periode": periode, "phase": phase}}
+
+
+## Engrenage : il tourne sur lui-même et emporte Bernard (tour : radians par seconde).
+func _rouage(x: float, y: float, r: float, tour: float) -> void:
+	_rond("rouage", 2, x, y, r, {"mobile": {"dx": 0.0, "dy": 0.0, "periode": 1.0, "phase": 0.0, "tour": tour, "cx": x, "cy": y}})
+
+
+## Prise qui cède sous Bernard, puis revient.
+func _friable(skin: String, mat: int, x: float, y: float, l: float, h: float) -> void:
+	_boite(skin, mat, x, y, l, h, 0.0, {"mobile": {"dx": 0.0, "dy": 0.0, "periode": 1.0, "phase": 0.0, "friable": true}})
+
+
+func _bords(gauche: float, droite: float, haut: float) -> void:
+	_p("", 7, [droite, -3, droite + 1, -3, droite + 1, haut, droite, haut])
+	_p("", 7, [gauche - 1, -3, gauche, -3, gauche, haut, gauche - 1, haut])
+
+
+func _lanternes(l: Array) -> void:
+	for b in l:
 		balises.append(Vector2(b[0], b[1]))
 
 

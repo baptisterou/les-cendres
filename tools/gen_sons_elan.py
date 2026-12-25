@@ -13,7 +13,6 @@ def souffle(d, bas, haut):
     X = np.fft.rfft(rng.standard_normal(int(R * d))); f = np.fft.rfftfreq(int(R * d), 1 / R)
     return np.fft.irfft(X / (1 + (bas / np.maximum(f, 1)) ** 4) / (1 + (f / haut) ** 4), int(R * d))
 glisse = lambda f: np.sin(2 * np.pi * np.cumsum(f) / R)
-x = t(.35); ecrire("perle", (np.sin(2 * np.pi * 1046 * x) + .35 * np.sin(2 * np.pi * 2093 * x) + .15 * np.sin(2 * np.pi * 3140 * x)) * np.exp(-x * 13) * (1 - np.exp(-x * 900)), .6)
 x = t(.32); b = souffle(.32, 400, 2600); ecrire("bond", (b / np.abs(b).max() * .6 + .5 * glisse(230 + 900 * x)) * np.sin(np.pi * np.minimum(x / .32, 1) ** .5) ** 1.5, .7)
 x = t(.28); ecrire("bulle", glisse(300 + 900 * np.exp(-((x - .1) / .06) ** 2) + 600 * x) * np.exp(-x * 12) * (1 - np.exp(-x * 500)), .7)
 x = t(.4); ecrire("pique", (glisse(720 - 1200 * x) + .5 * np.sign(glisse(360 - 600 * x))) * np.exp(-x * 10), .55)

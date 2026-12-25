@@ -1,26 +1,21 @@
 class_name Jouets
 extends Node3D
-## Tout ce qui se touche en mode Élan : bulles, oursins, lanternes, perles, algues, et la trajectoire visée.
+## Tout ce qui se touche en mode Élan : bulles, oursins, lanternes, algues.
 
-const POINTS := 34
-
-var perles: Array[Vector2] = Perles.LIEUX
-var _mm_perles: MultiMesh
-var _mm_points: MultiMesh
-var _vues := PackedByteArray()
+var _monde := 0
 var _bulles: Array = []
 var _oursins: Array = []
 var _lampes: Array = []
 var _halos: Array = []
-var _cible: MeshInstance3D
-var _mpoints: StandardMaterial3D
 var escorte: MeshInstance3D    # la bulle qui ramène Bernard
 var _mat_eteint: StandardMaterial3D
 var _mat_allume: StandardMaterial3D
 
 
 func construire(niveau: Niveau, decor: Decor) -> void:
-	_algues(niveau, decor.mat)
+	_monde = niveau.monde
+	if _monde == 0:
+		_algues(niveau, decor.mat)
 	var boule := SphereMesh.new()
 	boule.radius = 0.8
 	boule.height = 1.6
@@ -35,7 +30,7 @@ func construire(niveau: Niveau, decor: Decor) -> void:
 	escorte.visible = false
 	for o in niveau.oursins:
 		var m := Maille.new(int(o.x * 10) + 50)
-		_oursin(m, o.r)
+		_piquant(m, o.r)
 		var i := m.instance(decor.mat_brillant)
 		add_child(i)
 		_oursins.append(i)
@@ -43,38 +38,6 @@ func construire(niveau: Niveau, decor: Decor) -> void:
 	_mat_allume = _uni(Color("ffc257"))
 	for b in niveau.balises:
 		_lanterne(b, decor.mat)
-	# perles
-	var sp := SphereMesh.new()
-	sp.radius = 0.15
-	sp.height = 0.30
-	sp.radial_segments = 14
-	sp.rings = 8
-	var mp := StandardMaterial3D.new()
-	mp.albedo_color = Color("ffc4d4")
-	mp.metallic_specular = 0.9
-	mp.roughness = 0.15
-	mp.emission_enabled = true
-	mp.emission = Color("ff8fb0")
-	mp.emission_energy_multiplier = 0.55
-	_mm_perles = _multi(sp, mp, perles.size())
-	_vues.resize(perles.size())
-	# trajectoire
-	var pt := SphereMesh.new()
-	pt.radius = 0.11
-	pt.height = 0.22
-	pt.radial_segments = 10
-	pt.rings = 6
-	_mpoints = _uni(Color.WHITE)
-	_mm_points = _multi(pt, _mpoints, POINTS)
-	_mm_points.visible_instance_count = 0
-	var t := TorusMesh.new()
-	t.inner_radius = 0.40
-	t.outer_radius = 0.50
-	t.rings = 28
-	t.ring_segments = 8
-	_cible = _noeud(t, _mpoints)
-	_cible.rotation.x = PI / 2
-	_cible.visible = false
 
 
 func _uni(c: Color) -> StandardMaterial3D:
@@ -92,20 +55,6 @@ func _noeud(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(i)
 	return i
-
-
-func _multi(mesh: Mesh, mat: Material, n: int) -> MultiMesh:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = n
-	var i := MultiMeshInstance3D.new()
-	i.multimesh = mm
-	i.material_override = mat
-	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	i.custom_aabb = AABB(Vector3(-40, -10, -5), Vector3(80, 150, 10))
-	add_child(i)
-	return mm
 
 
 ## Les parois où rien ne tient se reconnaissent à leur manteau vert et luisant.
@@ -141,13 +90,16 @@ func _algues(niveau: Niveau, mat: Material) -> void:
 				var ep := Vector3(d.x, d.y, 0) * 0.07
 				m.tri(o + ep + Vector3(0, 0, -w), o + ep + Vector3(0, 0, w), bas, c, Vector3(d.x, d.y, 0))
 				# retombées visibles de face
-				var f := Vector3(q.x - d.x * m.alea.randf_range(0.0, 0.30), q.y, Decor.ZAV + 0.10)
+				var f := Vector3(q.x - d.x * m.alea.randf_range(0.0, 0.30), q.y, Habits.ZAV + 0.10)
 				m.tri(f + Vector3(-w, 0, 0), f + Vector3(w, 0, 0), f + Vector3(m.alea.randf_range(-0.05, 0.05), -h, 0.03), c, Vector3.BACK)
 	add_child(m.instance(mat, false))
 
 
-func _oursin(m: Maille, r: float) -> void:
-	var col := Color("5a2a7a")
+## Ce qui pique change de peau avec le monde : oursin, bogue de chardon, étoile de laiton, braise.
+func _piquant(m: Maille, r: float) -> void:
+	var col: Color = [Color("5a2a7a"), Color("402a7c"), Color("4c7a3c"), Color("5c4c6c"), Color(0.9, 0.25, 0.10, 0.55)][_monde]
+	var p1: Color = [Color("d9468f"), Color("ff5a7c"), Color("d8e06c"), Color("ffcf6c"), Color(1.0, 0.62, 0.20, 0.35)][_monde]
+	var p2: Color = [Color("ff7ab0"), Color("ffa0a0"), Color("f0f4a0"), Color("fff0c0"), Color(1.0, 0.85, 0.40, 0.25)][_monde]
 	m.sphere(Vector3.ZERO, r * 0.62, col, 14, 8)
 	var n := 46
 	for i in n:
@@ -155,7 +107,7 @@ func _oursin(m: Maille, r: float) -> void:
 		var a := i * 2.39996
 		var s := sqrt(1.0 - y * y)
 		var d := Vector3(cos(a) * s, y, sin(a) * s)
-		m.cylindre(d * r * 0.5, d * r * m.alea.randf_range(1.02, 1.22), r * 0.10, 0.0, Color("d9468f") if i % 3 else Color("ff7ab0"), 5)
+		m.cylindre(d * r * 0.5, d * r * m.alea.randf_range(1.02, 1.22), r * 0.10, 0.0, p1 if i % 3 else p2, 5)
 	for s in [-1.0, 1.0]:
 		m.sphere(Vector3(s * r * 0.24, r * 0.12, r * 0.56), r * 0.17, Color(1, 1, 1, 0.8), 10, 6)
 		m.sphere(Vector3(s * r * 0.22, r * 0.09, r * 0.71), r * 0.08, Color("1d1626"), 8, 5)
@@ -180,7 +132,7 @@ func _lanterne(b: Vector2, mat: Material) -> void:
 	_lampes.append(n)
 	var h := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(2.6, 2.6)
+	q.size = Vector2(3.4, 3.4)
 	h.mesh = q
 	var hm := StandardMaterial3D.new()
 	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -194,7 +146,7 @@ func _lanterne(b: Vector2, mat: Material) -> void:
 	g.fill_from = Vector2(0.5, 0.5)
 	g.fill_to = Vector2(0.5, 0.0)
 	var gr := Gradient.new()
-	gr.colors = PackedColorArray([Color(1.0, 0.72, 0.3, 0.75), Color(1.0, 0.6, 0.3, 0.0)])
+	gr.colors = PackedColorArray([Color(1.0, 0.72, 0.3, 0.8), Color(1.0, 0.6, 0.3, 0.0)])
 	g.gradient = gr
 	hm.albedo_texture = g
 	h.material_override = hm
@@ -221,21 +173,6 @@ func eteindre() -> void:
 		_halos[k].visible = false
 
 
-func prises(liste: Array) -> void:
-	_vues.fill(0)
-	for i in liste:
-		if int(i) < _vues.size():
-			_vues[int(i)] = 1
-
-
-func restantes(i: int) -> bool:
-	return _vues[i] == 0
-
-
-func prendre(i: int) -> void:
-	_vues[i] = 1
-
-
 func animer(t: float, ph: Elan) -> void:
 	for i in _bulles.size():
 		var b: Dictionary = ph.bulles[i]
@@ -250,36 +187,3 @@ func animer(t: float, ph: Elan) -> void:
 		var o: Dictionary = ph.oursins[i]
 		_oursins[i].position = Vector3(o.px, o.py, 0.0)
 		_oursins[i].rotation = Vector3(0, 0.25 * sin(t * 1.3 + i), 0.18 * sin(t * 2.0 + i))
-	for i in perles.size():
-		var p := perles[i]
-		var e := 0.0 if _vues[i] else 1.0
-		_mm_perles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * e), Vector3(p.x, p.y + 0.06 * sin(t * 2.4 + i), 0.1)))
-
-
-## pts : trajectoire exacte, une position par image. pris : elle finit sur une prise.
-func viser(pts: PackedVector2Array, pris: bool, danger: bool, force: float, t: float) -> void:
-	_mpoints.albedo_color = Color("ff5a6e") if danger else Color.WHITE.lerp(Color("ffd35c"), smoothstep(0.75, 1.0, force))
-	var pas := 0.52
-	var reste := 0.75 + fmod(t * 1.6, 1.0) * pas
-	var k := 0
-	for i in range(1, pts.size()):
-		var a := pts[i - 1]
-		var l := a.distance_to(pts[i])
-		while l > 0.0001 and reste <= l and k < POINTS:
-			var q := a.lerp(pts[i], reste / l)
-			var s := 1.15 - 0.6 * float(i) / pts.size()
-			_mm_points.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(q.x, q.y, 0.55)))
-			k += 1
-			reste += pas
-		reste -= l
-	_mm_points.visible_instance_count = k
-	_cible.visible = pris
-	if pris:
-		var f := pts[pts.size() - 1]
-		_cible.position = Vector3(f.x, f.y, 0.6)
-		_cible.scale = Vector3.ONE * (1.0 + 0.08 * sin(t * 9.0))
-
-
-func ne_plus_viser() -> void:
-	_mm_points.visible_instance_count = 0
-	_cible.visible = false
