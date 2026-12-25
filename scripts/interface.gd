@@ -8,6 +8,7 @@ signal balise
 signal pause
 signal reglage(nom: String, valeur: float)
 signal couleur(i: int)
+signal changer_mode
 
 var racine := Control.new()
 var alt: Label
@@ -29,6 +30,9 @@ var _pastilles: HBoxContainer
 var _balises: Button
 var _b_recommencer: Button
 var _confirme := false
+var combo: Label
+var visee := Visee.new()
+var _tw_combo: Tween
 
 
 func _ready() -> void:
@@ -48,6 +52,11 @@ func _ready() -> void:
 	sous = _label("La mer est partie. Va la chercher.", 34)
 	for l in [zone, conteur, titre, sous]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	combo = _label("", 54)
+	combo.add_theme_color_override("font_color", Color("ffd35c"))
+	combo.modulate.a = 0
+	visee.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	racine.add_child(visee)
 	zone.modulate.a = 0
 	conteur.modulate.a = 0
 	aide = Aide.new()
@@ -132,6 +141,7 @@ func placer() -> void:
 	_cadre(coquilles, 0, m.y + 60, t.x, 40)
 	_cadre(zone, (t.x - larg) / 2, m.y + (120 if portrait else 90), larg, 60)
 	_cadre(conteur, (t.x - larg) / 2, m.y + (186 if portrait else 150), larg, 90)
+	_cadre(combo, 0, t.y * 0.30, t.x, 70)
 	_cadre(titre, (t.x - larg) / 2, t.y * (0.16 if portrait else 0.10), larg, 110)
 	_cadre(sous, (t.x - larg) / 2, t.y * (0.16 if portrait else 0.10) + 108, larg, 50)
 	aide.position = Vector2(t.x * 0.5, t.y * (0.80 if portrait else 0.80))
@@ -159,6 +169,19 @@ func dire(t: String, duree := 5.0) -> void:
 	_tw_conteur.tween_property(conteur, "modulate:a", 1.0, 0.7)
 	_tw_conteur.tween_interval(duree)
 	_tw_conteur.tween_property(conteur, "modulate:a", 0.0, 1.2)
+
+
+func enchainer(n: int) -> void:
+	combo.text = "Enchaînement ×%d" % n
+	combo.pivot_offset = combo.size * 0.5
+	if _tw_combo:
+		_tw_combo.kill()
+	_tw_combo = create_tween()
+	combo.modulate.a = 1.0
+	combo.scale = Vector2.ONE * 1.35
+	_tw_combo.tween_property(combo, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tw_combo.tween_interval(0.7)
+	_tw_combo.tween_property(combo, "modulate:a", 0.0, 0.4)
 
 
 func annoncer(nom: String, phrase: String) -> void:
@@ -254,12 +277,19 @@ func ouvrir_pause(e: Dictionary) -> void:
 	_curseur("Sensibilité", "sens", e.sens, 0.5, 2.0)
 	_curseur("Musique", "musique", e.musique, 0.0, 1.0)
 	_curseur("Sons", "sons", e.sons, 0.0, 1.0)
+	var cle := "balises" if e.ancre else "filet"
 	_balises = _bouton("", func():
-		e.balises = not e.balises
-		_balises.text = _t_balises(e.balises)
-		reglage.emit("balises", 1.0 if e.balises else 0.0), 28)
-	_balises.text = _t_balises(e.balises)
+		e[cle] = not e[cle]
+		_balises.text = _t_balises(e[cle])
+		reglage.emit(cle, 1.0 if e[cle] else 0.0), 28)
+	_balises.text = _t_balises(e[cle])
 	_liste.add_child(_balises)
+	if not e.ancre:
+		var bv := _bouton(_t_visee(e.pousser), func(): pass, 28)
+		bv.pressed.connect(func():
+			e.pousser = not e.pousser
+			bv.text = _t_visee(e.pousser))
+		_liste.add_child(bv)
 	_ligne("Bouilloires (%d/12 coquillages)" % e.coquilles.size(), 26, Color("ffd9a8"))
 	_pastilles = HBoxContainer.new()
 	_pastilles.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -296,11 +326,24 @@ func ouvrir_pause(e: Dictionary) -> void:
 			_confirme = true
 			_b_recommencer.text = "Sûr ? Touche encore pour tout redescendre", 28)
 	_liste.add_child(_b_recommencer)
+	var sur := [false]
+	var bm := _bouton("Revenir au mode Élan" if e.ancre else "Mode d'origine, ancre à la main (très dur)", func(): pass, 28)
+	bm.pressed.connect(func():
+		if sur[0]:
+			changer_mode.emit()
+		else:
+			sur[0] = true
+			bm.text = "Sûr ? On repart de la plage")
+	_liste.add_child(bm)
 	_liste.add_child(_bouton("Continuer", func(): reprendre.emit(), 36, Color("e8743f")))
 
 
 func _t_balises(b: bool) -> String:
-	return "Balises : oui (plus doux)" if b else "Balises : non (la vraie montagne)"
+	return "Retour aux lanternes : oui" if b else "Retour aux lanternes : non (on retombe)"
+
+
+func _t_visee(b: bool) -> String:
+	return "Visée : pousser vers la cible" if b else "Visée : tirer en arrière"
 
 
 func fermer_pause() -> void:
@@ -316,6 +359,9 @@ func ouvrir_fin(e: Dictionary, duree_: float, chutes: int) -> void:
 	_ligne("Temps : %s" % duree(duree_), 34)
 	_ligne("Chutes : %d" % chutes, 34)
 	_ligne("Coquillages : %d/12" % e.coquilles.size(), 34)
+	if not e.ancre:
+		_ligne("Perles : %d/%d" % [e.perles.size(), Perles.LIEUX.size()], 34)
+		_ligne("Meilleur enchaînement : ×%d" % int(e.enchaine), 34)
 	if e.victoires == 1:
 		_ligne("La bouilloire d'or de Lune est à toi.", 28, Color("ffd166"))
 	_liste.add_child(_bouton("Regrimper", func():
@@ -329,14 +375,62 @@ static func duree(s: float) -> String:
 	return "%d h %02d min" % [t / 3600, (t / 60) % 60] if t >= 3600 else "%d min %02d s" % [t / 60, t % 60]
 
 
+class Visee extends Control:
+	## L'élastique sous le doigt.
+	var actif := false
+	var depart := Vector2.ZERO
+	var bout := Vector2.ZERO
+	var force := 0.0
+
+	func montrer(a: Vector2, b: Vector2, f: float) -> void:
+		actif = true
+		depart = a
+		bout = b
+		force = f
+		queue_redraw()
+
+	func cacher() -> void:
+		if actif:
+			actif = false
+			queue_redraw()
+
+	func _draw() -> void:
+		if not actif:
+			return
+		var c := Color.WHITE.lerp(Color("ffd35c"), force)
+		draw_circle(depart, 16, Color(1, 1, 1, 0.45))
+		draw_arc(depart, 34, 0, TAU, 32, Color(1, 1, 1, 0.35), 4, true)
+		draw_line(depart, bout, Color(c, 0.55), 6 + 8 * force, true)
+		draw_circle(bout, 30, Color(c, 0.35))
+
+
 class Aide extends Control:
 	## Doigt fantôme : montre le geste sans un mot de trop.
+	var ancre := false
+
 	func _process(_d: float) -> void:
 		if modulate.a > 0.01:
 			queue_redraw()
 
 	func _draw() -> void:
 		var t := Time.get_ticks_msec() / 1000.0
+		if not ancre:
+			# tirer vers le bas à gauche, la trajectoire part à l'opposé, lâcher
+			var u := fmod(t, 2.4)
+			var k := smoothstep(0.2, 1.1, u)
+			var lache := u > 1.6
+			var alpha := 1.0 - smoothstep(1.6, 2.1, u)
+			var tire := Vector2(-90, 78) * k
+			for i in 9:
+				var x := (i + 1) / 9.0 * k
+				var q := Vector2(230 * x, -260 * x + 170 * x * x)
+				draw_circle(q, 9.0 - 0.5 * i, Color(1, 1, 1, 0.9 * alpha))
+			draw_line(Vector2.ZERO, tire, Color(1, 1, 1, 0.5 * alpha), 10, true)
+			draw_circle(Vector2.ZERO, 14, Color(1, 1, 1, 0.5 * alpha))
+			draw_circle(tire, 40 if lache else 32, Color(1, 1, 1, 0.30 * alpha))
+			if not lache:
+				draw_circle(tire, 24, Color(1, 1, 1, 0.92))
+			return
 		draw_arc(Vector2.ZERO, 92, 0, TAU, 48, Color(1, 1, 1, 0.35), 5, true)
 		var a := t * 2.2
 		for i in 14:

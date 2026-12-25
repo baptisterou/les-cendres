@@ -85,17 +85,17 @@ func charger(pieces: Array) -> void:
 				var b := pts[(i + 1) % n]
 				m.segs.append_array([a.x, a.y, b.x, b.y])
 				r = r.expand(a)
-			m.x0 = float(r.position.x) - 0.6
-			m.y0 = float(r.position.y) - 0.6
-			m.x1 = float(r.end.x) + 0.6
-			m.y1 = float(r.end.y) + 0.6
+			m.x0 = float(r.position.x) - 0.8
+			m.y0 = float(r.position.y) - 0.8
+			m.x1 = float(r.end.x) + 0.8
+			m.y1 = float(r.end.y) + 0.8
 			mobiles.append(m)
 
 
 func _segment(ax: float, ay: float, ex: float, ey: float, mat: int) -> void:
 	var id := sax.size()
 	sax.append(ax); say.append(ay); sbx.append(ex); sby.append(ey); smat.append(mat)
-	var m := 0.6
+	var m := 0.8
 	var i0 := clampi(int(floor((minf(ax, ex) - m - X0) / CELL)), 0, NX - 1)
 	var i1 := clampi(int(floor((maxf(ax, ex) + m - X0) / CELL)), 0, NX - 1)
 	var j0 := clampi(int(floor((minf(ay, ey) - m - Y0) / CELL)), 0, NY - 1)

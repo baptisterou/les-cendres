@@ -1,7 +1,7 @@
 extends SceneTree
 # godot --headless -s tools/export_niveau.gd -- sortie.txt : segments pour tools/explore.cpp
 func _init() -> void:
-	var n := Niveau.new()
+	var n := Niveau.new(true)
 	var ph := Physique.new()
 	ph.charger(n.pieces)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)

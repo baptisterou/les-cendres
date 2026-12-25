@@ -23,16 +23,20 @@ const ZONES := [
 
 # coquillages : hors du chemin facile
 const COQUILLAGES := [
-	Vector2(-11.0, 1.0), Vector2(18.2, 0.8), Vector2(17.6, 9.4), Vector2(2.2, 10.9),
-	Vector2(-10.6, 17.6), Vector2(18.6, 24.4), Vector2(-5.4, 37.4), Vector2(14.2, 45.0),
+	Vector2(-11.0, 1.0), Vector2(13.2, 0.7), Vector2(17.6, 9.4), Vector2(2.0, 6.9),
+	Vector2(-6.4, 13.4), Vector2(18.6, 24.4), Vector2(-5.4, 37.4), Vector2(14.2, 45.0),
 	Vector2(-7.6, 64.0), Vector2(16.4, 73.2), Vector2(-5.6, 78.6), Vector2(17.6, 95.0),
 ]
 
 var pieces: Array = []
+var bulles: Array = []       # le mode Élan seulement : bulles, oursins, balises
+var oursins: Array = []
+var balises: Array = []
 var _dy := 0.0
 
 
-func _init() -> void:
+## origine : la montagne d'origine, nue, pour l'ancre qu'on manie à la main.
+func _init(origine := false) -> void:
 	# parois invisibles du monde
 	_p("", 0, [28, 34, 29, 34, 29, 146, 28, 146])
 	_p("", 0, [-17, 60, -16, 60, -16, 146, -17, 146])
@@ -46,6 +50,8 @@ func _init() -> void:
 	_ciel()
 	_lune()
 	_dy = 0.0
+	if not origine:
+		_elan()
 
 
 func _p(skin: String, mat: int, pts: Array, opts := {}) -> Dictionary:
@@ -223,3 +229,101 @@ func _lune() -> void:
 		var t := deg_to_rad(360.0 - i * 178.0 / 22.0)
 		c.append_array([o2.x + cos(t) * 3.7, o2.y + sin(t) * 3.7])
 	_p("lune", 0, c)
+
+
+# ---------- mode Élan ----------
+
+func _bulle(x: float, y: float, dx := 0.0, dy := 0.0, periode := 6.0, phase := 0.0) -> void:
+	bulles.append({"x": x, "y": y, "dx": dx, "dy": dy, "periode": periode, "phase": phase})
+
+
+func _oursin(x: float, y: float, r := 0.42, dx := 0.0, dy := 0.0, periode := 6.0, phase := 0.0) -> void:
+	oursins.append({"x": x, "y": y, "r": r, "dx": dx, "dy": dy, "periode": periode, "phase": phase})
+
+
+func _elan() -> void:
+	# grandes parois couvertes d'algues : on y glisse, le chemin passe ailleurs
+	for p in pieces:
+		if p.skin == "":
+			p.mat = 7
+		elif p.skin == "roche":
+			var r := Rect2(p.pts[0], Vector2.ZERO)
+			for q in p.pts:
+				r = r.expand(q)
+			if r.size.y > 9.0:
+				var mats: Dictionary = p.get("mats", {})
+				for i in p.pts.size():
+					var e: Vector2 = (p.pts[(i + 1) % p.pts.size()] - p.pts[i]).normalized()
+					if -e.x < 0.6:
+						mats[i] = 6
+				p.mats = mats
+		elif p.skin == "nuage":
+			# on se pose sur un nuage, on ne s'y pend pas
+			var mats := {}
+			for i in p.pts.size():
+				if -(p.pts[(i + 1) % p.pts.size()] - p.pts[i]).normalized().x < 0.6:
+					mats[i] = 3
+			p.mats = mats
+		elif p.skin == "phare":
+			# peinture lisse : seules les corniches tiennent
+			var mats := {}
+			for i in p.pts.size():
+				var e: Vector2 = (p.pts[(i + 1) % p.pts.size()] - p.pts[i]).normalized()
+				if absf(e.y) > 0.6:
+					mats[i] = 6
+			p.mats = mats
+	pieces[_indice("nacelle", 1)].mobile.dx = 2.0
+	pieces[_indice("nacelle", 2)].mobile.dy = 1.5
+	# la plage : tout est permis, rien ne pique
+	_rond("bouee", 4, -7.4, 0.7, 0.75)
+	_bulle(3.2, 3.6)
+	_bulle(13.2, 4.6)
+	_bulle(14.0, 7.6)
+	_bulle(3.6, 18.2)
+	# le port : premiers oursins, première bulle qui bouge
+	_oursin(6.5, 23.95)
+	_bulle(9.6, 28.0, 0.0, 1.2, 6.0)
+	_oursin(14.7, 28.2)
+	_oursin(12.2, 31.8)
+	_oursin(6.6, 32.35)
+	# le grenier
+	_oursin(10.6, 44.7)
+	_oursin(5.5, 46.6)
+	_bulle(12.6, 38.0, 0.0, 0.8, 5.0)
+	# la cheminée du phare
+	_oursin(-4.9, 56.6, 0.42, 0.7, 0.0, 4.5)
+	_oursin(-4.7, 60.6, 0.42, 0.7, 0.0, 4.0, 0.4)
+	# les glaces : on choisit où se poser
+	_oursin(6.7, 68.6)
+	_oursin(9.4, 70.2)
+	_oursin(13.6, 73.75)
+	_oursin(10.2, 77.55, 0.38, 1.0, 0.0, 4.5)
+	_oursin(1.6, 81.2)
+	_oursin(-4.9, 83.15)
+	_oursin(1.5, 85.0, 0.38, 1.2, 0.0, 4.5)
+	_oursin(5.2, 86.8)
+	_oursin(8.8, 86.9)
+	# le ciel : tout bouge
+	_oursin(16.6, 91.2)
+	_oursin(8.7, 94.9, 0.38)
+	_oursin(0.5, 97.95)
+	_oursin(0.3, 102.15)
+	# la Lune
+	_oursin(7.4, 107.4, 0.45, 1.8, 0.0, 4.0)
+	_oursin(7.2, 111.4, 0.38, 0.0, 1.3, 4.5)
+	_oursin(9.6, 113.4, 0.38, 1.0, 0.0, 4.0)
+	_oursin(6.4, 118.7)
+	_oursin(10.5, 112.75)
+	_oursin(5.1, 117.0)
+	for b in [[22.2, 8.55], [12.7, 12.4], [-2.0, 22.5], [15.8, 27.85], [1.0, 33.85], [2.4, 36.2], [9.8, 41.4],
+			[-5.4, 51.05], [-7.2, 63.2], [11.0, 69.85], [6.2, 79.05], [7.0, 86.5], [15.2, 90.9], [1.7, 97.6], [8.8, 105.75]]:
+		balises.append(Vector2(b[0], b[1]))
+
+
+func _indice(skin: String, rang: int) -> int:
+	for i in pieces.size():
+		if pieces[i].skin == skin:
+			if rang == 0:
+				return i
+			rang -= 1
+	return -1

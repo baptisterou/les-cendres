@@ -16,7 +16,7 @@ var _dernier := {}
 
 
 func _ready() -> void:
-	for f in ["pierre", "bois", "metal", "glace", "gomme", "neige", "corps", "coquille", "siffle", "zone", "clic", "vague", "fin"]:
+	for f in ["pierre", "bois", "metal", "glace", "gomme", "neige", "corps", "coquille", "siffle", "zone", "clic", "vague", "fin", "perle", "bond", "bulle", "pique", "lanterne"]:
 		_flux[f] = load("res://assets/sfx/%s.wav" % f)
 	for i in 10:
 		var p := AudioStreamPlayer.new()

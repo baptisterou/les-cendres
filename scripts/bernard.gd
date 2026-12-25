@@ -27,6 +27,8 @@ var _vclin := 2.0
 var _peur := 0.0
 var _regard := Vector3.ZERO
 var _secousse := 0.0
+var tension := 0.0            # le ressort qu'on arme en visant
+var vrille := 0.0             # tour complet de la relance, en radians
 
 
 func construire(base: ShaderMaterial) -> void:
@@ -177,9 +179,10 @@ func poser(b: Vector2, h: Vector2, vit: Vector2, appui: bool, dt: float) -> void
 	if not appui:
 		cible += clampf(-vit.x * 0.06, -0.5, 0.5)
 	_incl = lerp_angle(_incl, cible, 1.0 - exp(-dt * 9.0))
-	corps.rotation = Vector3(0, -0.25 + u.x * 0.15, _incl)
+	corps.rotation = Vector3(0, -0.25 + u.x * 0.15, _incl + vrille)
 	_secousse = move_toward(_secousse, 0.0, dt * 4.0)
 	corps.scale = Vector3(1.0 + _secousse * 0.12, 1.0 - _secousse * 0.16, 1.0 + _secousse * 0.12)
+	corps.scale *= Vector3(1.0 + tension * 0.14, 1.0 - tension * 0.22, 1.0 + tension * 0.14)
 	# ancre : proche du plan de jeu, manche devant la bouilloire
 	var pa := Vector3(h.x, h.y, 0.12)
 	var poignee := Vector3(b.x + u.x * 0.1, b.y + 0.22 + u.y * 0.1, 0.56)

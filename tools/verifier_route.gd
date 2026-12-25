@@ -10,7 +10,7 @@ static func lire(s: String) -> float:
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	var vd := float(a[1]) if a.size() > 1 else 6.0
-	var n := Niveau.new()
+	var n := Niveau.new(true)
 	var ph := Physique.new()
 	ph.charger(n.pieces)
 	ph.placer(Niveau.DEPART.x, Niveau.DEPART.y)

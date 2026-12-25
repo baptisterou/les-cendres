@@ -1,5 +1,6 @@
 extends Node3D
 ## Marée Haute : boucle principale, caméra, lumière, sauvegarde.
+## Deux façons de grimper : l'Élan (par défaut) et l'ancre d'origine (e.ancre).
 
 const SAUVEGARDE := "user://maree.json"
 # palette du jour qui passe avec l'altitude
@@ -12,8 +13,10 @@ const HEURES := [
 	{"y": 104.0, "haut": Color("0a0d2c"), "milieu": Color("1d1f58"), "bas": Color("4b3a86"), "halo": Color("8a78d8"), "sol": Color("fff4dc"), "e": 1.0, "amb": Color("9a98e0"), "a": 0.75, "et": 1.0},
 ]
 
-var ph := Physique.new()
-var niveau := Niveau.new()
+var ph: Physique
+var el: Elan               # ph en mode Élan, sinon null
+var niveau: Niveau
+var jouets: Jouets
 var decor := Decor.new()
 var bernard := Bernard.new()
 var ui := Interface.new()
@@ -28,7 +31,8 @@ var flottants: CPUParticles3D
 var vapeur: CPUParticles3D
 
 var e := {"x": Niveau.DEPART.x, "y": Niveau.DEPART.y, "temps": 0.0, "chutes": 0, "record": 0.0, "coquilles": [], "victoires": 0,
-	"meilleur": 0.0, "sens": 1.0, "musique": 0.8, "sons": 1.0, "balises": false, "couleur": 0, "zones": [0], "bx": Niveau.DEPART.x, "by": Niveau.DEPART.y}
+	"meilleur": 0.0, "sens": 1.0, "musique": 0.8, "sons": 1.0, "balises": false, "couleur": 0, "zones": [0], "bx": Niveau.DEPART.x, "by": Niveau.DEPART.y,
+	"version": 0, "ancre": false, "filet": true, "pousser": false, "lanterne": -1, "perles": [], "enchaine": 0, "bonds": 0, "astuces": []}
 var etat := "jeu"         # jeu, pause, fin
 var commence := false
 var foyer := Vector2(0, 2)
@@ -51,6 +55,22 @@ var _racle := 0.0
 var _creve := 0.0
 var _a_flot := false
 var _sac: Array = []
+# mode Élan
+var _vise := Vector2.ZERO     # direction et force du bond visé
+var _vise_t := 0.0
+var _depart := Vector2.ZERO   # où le doigt s'est posé, en pixels d'interface
+var _tampon := Vector2.ZERO   # bond lâché juste avant de toucher
+var _tampon_n := 0
+var _k := 1.0                 # vitesse du temps
+var _vue := []                # dernière prévision
+var _prise_t := 0.0
+var _chaine := 0
+var _face := 1.0
+var _retour := -1.0
+var _rde := Vector2.ZERO
+var _serie := 0               # perles prises d'affilée, pour monter la gamme
+var _serie_t := 0.0
+var _vol_n := 0
 # essais automatiques
 var _route: Array = []
 var _ri := 0
@@ -68,11 +88,27 @@ func _ready() -> void:
 		_args[k[0]] = k[1] if k.size() > 1 else "1"
 	_charger()
 	var img: Texture2D = load("res://assets/grain.png")
-	ph.charger(niveau.pieces)
+	if _args.has("ancre"):
+		e.ancre = true
+	niveau = Niveau.new(e.ancre)
+	if e.ancre:
+		ph = Physique.new()
+		ph.charger(niveau.pieces)
+	else:
+		el = Elan.new()
+		ph = el
+		el.installer(niveau)
 	add_child(son)
 	_lumiere(img)
 	add_child(decor)
 	decor.construire(niveau, img)
+	if el:
+		jouets = Jouets.new()
+		add_child(jouets)
+		jouets.construire(niveau, decor)
+		jouets.prises(e.perles)
+		if int(e.lanterne) >= 0:
+			jouets.allumer(int(e.lanterne), true)
 	add_child(bernard)
 	bernard.construire(decor.mat)
 	bernard.peindre(e.couleur)
@@ -82,6 +118,8 @@ func _ready() -> void:
 	ui.reprendre.connect(_reprendre)
 	ui.recommencer.connect(_recommencer)
 	ui.balise.connect(_vers_balise)
+	ui.changer_mode.connect(_changer_mode)
+	ui.aide.ancre = e.ancre
 	ui.reglage.connect(_reglage)
 	ui.couleur.connect(func(i): e.couleur = i; bernard.peindre(i))
 	son.volume_sons = e.sons
@@ -96,11 +134,16 @@ func _ready() -> void:
 	if e.y > 3.0:
 		ui.sous.text = "Bernard t'attendait."
 	_maj_coquilles()
+	if el:
+		ui.dire("Tire en arrière, vise, lâche.", 600.0)
 	if _args.has("route"):
 		_charger_route(_args.route)
 	if _args.has("shots"):
 		for s in _args.shots.split(","):
 			_shots[int(s)] = true
+	if _args.has("vise"):
+		var q: PackedStringArray = _args.vise.split(",")
+		_vise = Vector2(float(q[0]), float(q[1]))
 	_dossier = _args.get("dir", "/tmp")
 	_camera(0.0, true)
 
@@ -208,7 +251,7 @@ func _camera(dt: float, net := false) -> void:
 	var r := t.x / t.y
 	var tan16 := tan(deg_to_rad(16.0))
 	var vit := Vector2(ph.bvx, ph.bvy)
-	var haut_vue := maxf(9.6, 8.6 / r) + clampf(vit.length() - 9.0, 0.0, 10.0) * 0.22
+	var haut_vue := maxf(9.6, (9.6 if el else 8.6) / r) + clampf(vit.length() - 9.0, 0.0, 10.0) * 0.22
 	var d := haut_vue * 0.5 / tan16
 	var b := bernard.corps.position
 	var cible := Vector2(b.x + ph.cx * 0.35, b.y + 0.9 + ph.cy * 0.25)
@@ -235,6 +278,8 @@ func _camera(dt: float, net := false) -> void:
 
 
 # ---------- particules ----------
+
+var trainee: CPUParticles3D
 
 func _particules() -> void:
 	var m := StandardMaterial3D.new()
@@ -295,6 +340,22 @@ func _particules() -> void:
 	vapeur.position = Vector3(0.82, 0.38, 0.05)
 	vapeur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bernard.corps.add_child(vapeur)
+	trainee = CPUParticles3D.new()
+	trainee.mesh = q
+	trainee.amount = 26
+	trainee.lifetime = 0.5
+	trainee.local_coords = false
+	trainee.emitting = false
+	trainee.spread = 180
+	trainee.initial_velocity_min = 0.0
+	trainee.initial_velocity_max = 0.3
+	trainee.gravity = Vector3.ZERO
+	trainee.scale_amount_min = 1.0
+	trainee.scale_amount_max = 1.9
+	trainee.color = Color(0.75, 0.97, 1.0, 0.7)
+	trainee.color_ramp = fondu
+	trainee.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trainee)
 	flottants = CPUParticles3D.new()
 	flottants.mesh = q
 	flottants.amount = 46
@@ -333,6 +394,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if etat != "jeu" or not _route.is_empty():
 		return
+	if el:
+		_geste(ev)
+		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed and _doigt < 0:
 			_doigt = ev.index
@@ -354,13 +418,94 @@ func _notification(n: int) -> void:
 		elif etat == "pause": _reprendre()
 	elif n == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_doigt = -1
+		_vise = Vector2.ZERO
+
+
+## Mode Élan : le doigt tend un élastique, n'importe où sur l'écran.
+func _geste(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if ev.pressed and _doigt < 0:
+			_doigt = ev.index
+			_depart = ev.position
+			_vise = Vector2.ZERO
+			_vise_t = 0.0
+		elif not ev.pressed and ev.index == _doigt:
+			_doigt = -1
+			ui.visee.cacher()
+			if ev.canceled:
+				_vise = Vector2.ZERO
+			if _vise != Vector2.ZERO:
+				_lacher(_vise)
+			_vise = Vector2.ZERO
+	elif ev is InputEventScreenDrag and ev.index == _doigt:
+		var t := get_viewport().get_visible_rect().size
+		var plein: float = 0.27 * minf(t.x, t.y) / e.sens
+		var d: Vector2 = ev.position - _depart
+		if d.length() > plein * 1.15:
+			# l'origine suit le doigt : changer d'avis reste immédiat
+			_depart = ev.position - d.normalized() * plein * 1.15
+			d = ev.position - _depart
+		var f := clampf(d.length() / plein, 0.0, 1.0)
+		if f < 0.14:
+			_vise = Vector2.ZERO
+			ui.visee.cacher()
+			return
+		var dir := d.normalized() * (1.0 if e.pousser else -1.0)
+		_vise = Vector2(dir.x, -dir.y) * f
+		ui.visee.montrer(_depart, ev.position, f)
+
+
+func _lacher(v: Vector2) -> void:
+	if _retour >= 0.0:
+		return
+	if not el.peut():
+		_tampon = v
+		_tampon_n = 9
+		return
+	var en_vol := el.mode == Elan.VOL and el.sol <= 0
+	var bulle := el.mode == Elan.BULLE
+	if en_vol:
+		create_tween().tween_property(bernard, "vrille", 0.0, 0.45).from(-TAU * signf(v.x + 0.001)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	elif _prise_t < 1.1 and e.bonds > 0:
+		_chaine += 1
+		e.enchaine = maxi(int(e.enchaine), _chaine)
+		if _chaine >= 3:
+			ui.enchainer(_chaine)
+	else:
+		_chaine = 0
+	el.bondir(v.x, v.y)
+	_tampon_n = 0
+	e.bonds += 1
+	if absf(v.x) > 0.1:
+		_face = signf(v.x)
+	son.jouer("bulle" if bulle else "bond", 0.55 + 0.35 * v.length(), (1.18 if en_vol else 0.95) + minf(_chaine, 8) * 0.03)
+	_vibrer(12)
+	_eclat(Vector3(ph.bx, ph.by - 0.3, 0.3), 5, 4.0 + 5.0 * v.length())
+	if not commence:
+		_commencer()
+	if e.bonds == 4:
+		_astuce("air")
+
+
+func _astuce(k: String) -> void:
+	if e.astuces.has(k):
+		return
+	e.astuces.append(k)
+	ui.dire(Textes.ASTUCES[k], 5.0)
+
+
+func _changer_mode() -> void:
+	e.ancre = not e.ancre
+	_a_zero()
+	_ecrire()
+	get_tree().reload_current_scene()
 
 
 func _commencer() -> void:
 	commence = true
 	ui.effacer_titre()
 	if e.temps < 1.0:
-		get_tree().create_timer(1.5).timeout.connect(func(): ui.dire(Textes.ZONES[0], 5.0))
+		ui.dire(Textes.ZONES[0], 4.0)
 
 
 # ---------- simulation ----------
@@ -369,16 +514,24 @@ func _physics_process(dt: float) -> void:
 	if etat == "pause":
 		return
 	if not _route.is_empty():
-		_rejouer()
+		if el:
+			_rejouer_elan()
+		else:
+			_rejouer()
 	_pb = _cb
 	_ph = _ch
-	ph.pas()
+	if el:
+		_pas_elan(dt)
+	else:
+		ph.pas()
 	_cb = Vector2(ph.bx, ph.by)
 	_ch = Vector2(ph.hx, ph.hy)
 	if etat != "jeu":
 		return
 	if commence:
 		e.temps += dt
+	if _retour >= 0.0:
+		return
 	_racle = maxf(ph.glisse if ph.mat_h >= 0 else 0.0, 0.0)
 	if ph.choc_h > 2.6:
 		var f := clampf(ph.choc_h / 14.0, 0.12, 1.0)
@@ -394,7 +547,7 @@ func _physics_process(dt: float) -> void:
 			_vibrer(int(clampf(ph.choc_b * 3.0, 15, 60)))
 			_tremble = maxf(_tremble, clampf((ph.choc_b - 7.0) / 12.0, 0.0, 1.0))
 	# appui, chute
-	var appui := ph.mat_b >= 0 or ph.mat_h >= 0
+	var appui := ph.mat_b >= 0 or ph.mat_h >= 0 or (el != null and el.mode != Elan.VOL)
 	_haut_chute = maxf(_haut_chute, ph.by)
 	if appui:
 		_air = 0
@@ -412,8 +565,9 @@ func _physics_process(dt: float) -> void:
 		var z := _zone_de(ph.by)
 		if not _dans(e.zones, z):
 			e.zones.append(z)
-			e.bx = ph.bx
-			e.by = ph.by
+			if not el:
+				e.bx = ph.bx
+				e.by = ph.by
 			son.jouer("zone", 0.8)
 			ui.annoncer(Niveau.ZONES[z].nom, Textes.ZONES[z])
 			_sauver()
@@ -428,8 +582,135 @@ func _physics_process(dt: float) -> void:
 				_prendre(i)
 	if Niveau.est_arrive(ph.bx, ph.by) and appui:
 		_fin()
+	if el:
+		_ramasser(dt)
+		var bas: float = e.by - 7.6
+		if (e.filet and int(e.lanterne) >= 0 and ph.by < bas) or absf(ph.bx) > 36.0:
+			_ramener()
 	if ph.by < -8.0 or not is_finite(ph.bx):
 		_poser(Niveau.DEPART.x, Niveau.DEPART.y)
+
+
+## Une image du mode Élan : temps ralenti pendant la visée en vol, prises, ancre, retour en bulle.
+func _pas_elan(dt: float) -> void:
+	if _retour >= 0.0:
+		_retour += dt / 0.8
+		var u := smoothstep(0.0, 1.0, minf(_retour, 1.0))
+		var but := Vector2(e.bx, e.by)
+		var q := _rde.lerp(but, u) + Vector2(0, sin(u * PI) * 1.5)
+		ph.bx = q.x
+		ph.by = q.y
+		ph.hx = q.x + 0.5
+		ph.hy = q.y - 0.2
+		if _retour >= 1.0:
+			_retour = -1.0
+			jouets.escorte.visible = false
+			var tp := el.temps
+			ph.placer(but.x, but.y)
+			el.temps = tp
+			_haut_chute = but.y
+			son.jouer("bulle", 0.8)
+			_eclat(Vector3(but.x, but.y, 0.3), 5, 8.0)
+		return
+	var vise := _vise != Vector2.ZERO
+	var en_vol := el.mode == Elan.VOL
+	_vise_t = _vise_t + dt if vise and en_vol else 0.0
+	_k = move_toward(_k, 0.16 if vise and en_vol and el.peut() and _vise_t < 2.2 else 1.0, dt * 9.0)
+	el.avancer(_k)
+	_prise_t = 0.0 if el.accroche else _prise_t + dt
+	_vol_n = 0 if el.mode != Elan.VOL else _vol_n + 1
+	if _tampon_n > 0:
+		_tampon_n -= 1
+		if el.peut():
+			_lacher(_tampon)
+	if el.accroche and el.mode == Elan.BULLE:
+		son.jouer("bulle", 0.7, 0.8)
+		_vibrer(10)
+		_astuce("bulle")
+	if el.pique:
+		son.jouer("pique", 0.8)
+		_vibrer(45)
+		_tremble = 0.7
+		_chaine = 0
+		bernard.choc(8.0)
+		_astuce("oursin")
+	if el.rebondi:
+		_astuce("rebond")
+	if ph.mat_b == 6 and ph.bvy < -3.0:
+		_astuce("algues")
+	# l'ancre : plantée dans la prise, pointée vers la visée, ou devant dans le vol
+	var h := Vector2.ZERO
+	var c := Vector2.ZERO
+	if vise and (el.peut() or not en_vol):
+		h = _vise.normalized() * (0.75 + 0.75 * _vise.length())
+		c = _vise * 2.4
+	elif el.mode == Elan.PRISE:
+		h = Vector2(-el.nx, -el.ny) * 0.36 + Vector2(el.ny, -el.nx) * 0.62 * (_face if el.ny > -0.2 else -_face)
+	elif el.mode == Elan.BULLE:
+		h = Vector2(0.55 * _face, 0.35)
+	else:
+		h = Vector2(ph.bvx, ph.bvy).limit_length(1.0) * 1.15
+		c = Vector2(ph.bvx, ph.bvy) * 0.10
+	var a := Vector2(ph.hx - ph.bx, ph.hy - ph.by).lerp(h, 0.35)
+	if absf(ph.hx) + absf(ph.hy) < 0.001:
+		a = h
+	ph.hx = ph.bx + a.x
+	ph.hy = ph.by + a.y
+	ph.cx = lerpf(ph.cx, c.x, 0.12)
+	ph.cy = lerpf(ph.cy, c.y, 0.12)
+	# prévision, seulement quand on vise
+	if vise and el.peut():
+		var duree := lerpf(1.5, 0.45, clampf((ph.by - 40.0) / 62.0, 0.0, 1.0))
+		_vue = el.predire(_vise.x, _vise.y, duree)
+	else:
+		_vue = []
+
+
+func _ramasser(dt: float) -> void:
+	_serie_t += dt
+	for i in jouets.perles.size():
+		if jouets.restantes(i) and jouets.perles[i].distance_squared_to(_cb) < 0.95:
+			jouets.prendre(i)
+			e.perles.append(i)
+			_serie = _serie + 1 if _serie_t < 1.6 else 0
+			_serie_t = 0.0
+			var gamme := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
+			son.jouer("perle", 0.5, pow(2.0, gamme[mini(_serie, 10)] / 12.0), 0.0)
+			_eclat(Vector3(jouets.perles[i].x, jouets.perles[i].y, 0.4), 5, 3.0)
+			_maj_coquilles()
+	if el.mode != Elan.PRISE:
+		return
+	for i in range(int(e.lanterne) + 1, niveau.balises.size()):
+		var b: Vector2 = niveau.balises[i]
+		if absf(b.x - ph.bx) < 1.7 and ph.by > b.y - 0.2 and ph.by < b.y + 1.8:
+			e.lanterne = i
+			e.bx = b.x
+			e.by = b.y + 0.6
+			jouets.allumer(i)
+			son.jouer("lanterne", 0.7)
+			_vibrer(20)
+			_eclat(Vector3(b.x + 0.36, b.y + 1.4, 0.2), 2, 9.0)
+			_astuce("balise")
+			if i == 9:
+				_astuce("precision")
+			_sauver()
+
+
+func _ramener() -> void:
+	e.chutes += 1
+	_chaine = 0
+	_retour = 0.0
+	_rde = Vector2(ph.bx, ph.by)
+	_vise = Vector2.ZERO
+	_doigt = -1
+	ui.visee.cacher()
+	jouets.escorte.visible = true
+	son.jouer("bulle", 0.8, 0.7)
+	if int(e.chutes) % 3 == 1 and e.astuces.has("balise"):
+		if _sac.is_empty():
+			_sac = Textes.CHUTES.duplicate()
+			_sac.shuffle()
+		ui.dire(_sac.pop_back(), 3.0)
 
 
 func _dans(l: Array, z: int) -> bool:
@@ -461,7 +742,12 @@ func _chute(perdu: float) -> void:
 	ui.dire("%d m plus bas. %s" % [int(perdu), phrase], 4.5)
 	if perdu > 12.0:
 		son.jouer("siffle", 0.55)
-	ui.b_balise.visible = e.balises and e.by > ph.by + 3.0
+	ui.b_balise.visible = _b_utile()
+
+
+## Le bouton pour remonter soi-même à la dernière lanterne.
+func _b_utile() -> bool:
+	return (e.filet and int(e.lanterne) >= 0 if el else e.balises) and e.by > ph.by + 3.0
 
 
 func _prendre(i: int) -> void:
@@ -475,7 +761,12 @@ func _prendre(i: int) -> void:
 
 
 func _maj_coquilles() -> void:
-	ui.coquilles.text = "%d/12 coquillages" % e.coquilles.size() if e.coquilles.size() > 0 else ""
+	var l := []
+	if e.perles.size() > 0:
+		l.append("%d perle%s" % [e.perles.size(), "s" if e.perles.size() > 1 else ""])
+	if e.coquilles.size() > 0:
+		l.append("%d/12 coquillages" % e.coquilles.size())
+	ui.coquilles.text = "  ·  ".join(l)
 
 
 func _process(dt: float) -> void:
@@ -494,7 +785,11 @@ func _process(dt: float) -> void:
 		a = 1.0
 	var b := _pb.lerp(_cb, a)
 	var h := _ph.lerp(_ch, a)
+	if el:
+		bernard.tension = lerpf(bernard.tension, _vise.length() if el.peut() else 0.0, 1.0 - exp(-dt * 18.0))
 	bernard.poser(b, h, Vector2(ph.bvx, ph.bvy), _air < 6, dt)
+	if el:
+		_dessiner_elan(b)
 	for i in decor.mobiles.size():
 		var m: Dictionary = ph.mobiles[i]
 		decor.mobiles[i].position = Vector3(m.ox, m.oy, 0)
@@ -504,12 +799,25 @@ func _process(dt: float) -> void:
 	# la vapeur suit l'effort
 	var eff := clampf(Vector2(ph.cx - (ph.hx - ph.bx), ph.cy - (ph.hy - ph.by)).length() * 2.0, 0.0, 1.0)
 	_creve = lerpf(_creve, eff, 1.0 - exp(-dt * 5.0))
+	if el:
+		_creve = bernard.tension
 	vapeur.emitting = _creve > 0.12
 	son.ambiance(foyer.y, Vector2(ph.bvx, ph.bvy).length() if etat == "jeu" else 0.0, _racle, dt)
 	var m2 := maxi(0, int(round(b.y - 0.5)))
 	if m2 != _hier:
 		_hier = m2
 		ui.alt.text = "%d m" % m2
+
+
+func _dessiner_elan(b: Vector2) -> void:
+	jouets.animer(_t, el)
+	jouets.escorte.position = Vector3(b.x, b.y + 0.2, 0.0)
+	trainee.position = Vector3(b.x, b.y, -0.1)
+	trainee.emitting = _vol_n > 2 and Vector2(ph.bvx, ph.bvy).length() > 4.0 and _retour < 0.0
+	if _vue.is_empty() or etat != "jeu":
+		jouets.ne_plus_viser()
+		return
+	jouets.viser(_vue[0], _vue[1], _vue[2], _vise.length(), _t)
 
 
 # ---------- pause, balises, fin ----------
@@ -519,6 +827,8 @@ func _pause() -> void:
 		return
 	etat = "pause"
 	_doigt = -1
+	_vise = Vector2.ZERO
+	ui.visee.cacher()
 	_sauver()
 	son.jouer("clic", 0.6)
 	ui.ouvrir_pause(e)
@@ -532,9 +842,9 @@ func _reprendre() -> void:
 
 
 func _reglage(n: String, v: float) -> void:
-	if n == "balises":
-		e.balises = v > 0.5
-		ui.b_balise.visible = e.balises and e.by > ph.by + 3.0
+	if n == "balises" or n == "filet":
+		e[n] = v > 0.5
+		ui.b_balise.visible = _b_utile()
 	else:
 		e[n] = v
 	son.volume_sons = e.sons
@@ -553,8 +863,11 @@ func _recommencer() -> void:
 	ui.fermer_pause()
 	ui.voile.color = Color(1, 1, 1, 1)
 	create_tween().tween_property(ui.voile, "color:a", 0.0, 1.2)
-	e.x = Niveau.DEPART.x; e.y = Niveau.DEPART.y; e.bx = e.x; e.by = e.y
-	e.temps = 0.0; e.chutes = 0; e.zones = [0]
+	_a_zero()
+	if el:
+		jouets.prises([])
+		jouets.eteindre()
+	_maj_coquilles()
 	decor.mer.visible = false
 	bernard.visible = true
 	ui.alt.visible = true
@@ -570,6 +883,12 @@ func _recommencer() -> void:
 	_sauver()
 
 
+func _a_zero() -> void:
+	e.x = Niveau.DEPART.x; e.y = Niveau.DEPART.y; e.bx = e.x; e.by = e.y
+	e.temps = 0.0; e.chutes = 0; e.zones = [0]
+	e.lanterne = -1; e.perles = []; e.enchaine = 0
+
+
 func _fin() -> void:
 	etat = "fin"
 	_doigt = -1
@@ -578,8 +897,13 @@ func _fin() -> void:
 	if e.meilleur <= 0.0 or t < e.meilleur:
 		e.meilleur = t
 	var ch: int = e.chutes
-	e.x = Niveau.DEPART.x; e.y = Niveau.DEPART.y
+	# la sauvegarde repart de la plage, l'écran de fin garde les chiffres de l'ascension
+	var bilan := e.duplicate(true)
+	_a_zero()
 	_ecrire()
+	e = bilan
+	_vise = Vector2.ZERO
+	ui.visee.cacher()
 	ui.b_pause.visible = false
 	ui.b_balise.visible = false
 	son.jouer("fin", 0.9)
@@ -632,6 +956,15 @@ func _ecrire() -> void:
 
 
 func _charger() -> void:
+	_lire()
+	if e.version < 2:
+		# 0.6 : la montagne se grimpe autrement, on repart de la plage avec ses coquillages
+		_a_zero()
+		e.version = 2
+		e.sens = 1.0
+
+
+func _lire() -> void:
 	if _args.has("nosave") or not FileAccess.file_exists(SAUVEGARDE):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(SAUVEGARDE))
@@ -642,6 +975,26 @@ func _charger() -> void:
 
 
 # ---------- essais automatiques (développement) ----------
+
+## Route du mode Élan (tools/route_elan.txt) : un bond par ligne, visé pendant une demi-seconde.
+func _rejouer_elan() -> void:
+	if ph.image < 120 or _ri >= _route.size():
+		return
+	var a: Array = _route[_ri]
+	if _rk == 0:
+		_vise = Vector2.ZERO
+		el.bondir(a[0], a[1])
+		commence = true
+	_rk += 1
+	if _rk >= a[2]:
+		_rk = 0
+		_ri += 1
+		if _ri < _route.size():
+			_vise = Vector2.ZERO
+		_verifier.call_deferred(a[3], a[4])
+	elif _ri + 1 < _route.size() and _rk > a[2] - 25 and el.mode != Elan.VOL:
+		_vise = Vector2(_route[_ri + 1][0], _route[_ri + 1][1])
+
 
 func _charger_route(f: String) -> void:
 	for l in FileAccess.get_file_as_string(f).strip_edges().split("\n"):

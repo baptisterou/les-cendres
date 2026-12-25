@@ -54,3 +54,14 @@ const FIN := [
 	"La Lune ouvre la main.",
 	"Et la mer rentre à la maison.",
 ]
+
+# mode Élan : une seule fois chacune, au moment où elles servent
+const ASTUCES := {
+	"air": "En l'air, tire encore : Bernard se relance une fois.",
+	"oursin": "Les oursins repoussent. La trajectoire rougit quand elle en touche un.",
+	"algues": "L'ancre ne tient pas sur les algues vertes.",
+	"bulle": "Une bulle te porte. Prends ton temps, puis bondis.",
+	"balise": "Lanterne allumée : si tu tombes, une bulle te ramène ici.",
+	"rebond": "Le caoutchouc renvoie haut. Vise pendant le vol.",
+	"precision": "Plus on monte, moins l'ancre pardonne. Vise juste.",
+}
