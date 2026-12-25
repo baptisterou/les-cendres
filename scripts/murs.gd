@@ -278,7 +278,7 @@ func _ville() -> void:
 	# le grand cadran
 	var c := Maille.new(82)
 	var t := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(7.4, 59.4, -3.9))
-	c.tour(t, [Vector2(6.6, 0.30), Vector2(0, 0.30)], Color(1.0, 0.93, 0.76, 0.80), 64, false)
+	c.tour(t, [Vector2(6.6, 0.30), Vector2(0, 0.30)], Color(0.96, 0.88, 0.72, 0.93), 64, false)
 	c.tour(t, [Vector2(7.4, 0.0), Vector2(7.2, 0.62), Vector2(6.6, 0.62), Vector2(6.5, 0.28)], HabitsMondes.LAITON, 64)
 	for i in 60:
 		var a := TAU * i / 60.0
@@ -338,9 +338,10 @@ func _volcan() -> void:
 	ml.set_shader_parameter("grain", decor.ambiance.grain)
 	ml.set_shader_parameter("coule", Vector2(0.004, 0.045))
 	ml.set_shader_parameter("vagues", 0.3)
+	ml.set_shader_parameter("eclat", 0.45)
 	var l := Maille.new(5)
-	for q in [[-3.4, 26.0, -8.6, 1.5], [14.8, 40.0, -8.8, 1.7], [5.4, 84.0, -8.2, 2.1]]:
-		for k in 16:
+	for q in [[-3.4, 26.0, -8.6, 1.5], [14.8, 40.0, -8.8, 1.7], [5.4, 84.0, -9.6, 1.5]]:
+		for k in 56:
 			var y: float = q[1] - k * 1.7
 			if y < -3.0:
 				break

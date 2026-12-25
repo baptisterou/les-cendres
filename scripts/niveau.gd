@@ -24,7 +24,7 @@ const ZONES := [
 ## Les niveaux, tous ouverts. Le premier est bâti ici, les autres dans scripts/mondes/.
 ## temps : secondes pour l'argent, l'or et le diamant (finir donne le bronze).
 const MONDES := [
-	{"id": "montagne", "nom": "La montagne sans mer", "quete": "Rendre la mer", "plan": "", "temps": [330.0, 200.0, 130.0], "teinte": "d98a72"},
+	{"id": "montagne", "nom": "La montagne sans mer", "quete": "Rendre la mer", "plan": "", "temps": [400.0, 280.0, 210.0], "teinte": "d98a72"},
 	{"id": "recif", "nom": "Le Grand Récif", "quete": "Retrouver son chant", "plan": "res://scripts/mondes/recif.gd", "temps": [210.0, 125.0, 80.0], "teinte": "1c7fa8"},
 	{"id": "foret", "nom": "La forêt des champignons", "quete": "Retrouver son souffle", "plan": "res://scripts/mondes/foret.gd", "temps": [190.0, 110.0, 70.0], "teinte": "2f7a70"},
 	{"id": "ville", "nom": "La ville-horloge", "quete": "Retrouver son heure", "plan": "res://scripts/mondes/ville.gd", "temps": [240.0, 140.0, 90.0], "teinte": "5a4480"},

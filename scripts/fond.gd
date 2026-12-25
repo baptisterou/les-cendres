@@ -396,6 +396,7 @@ func _volcan(amb: Ambiance) -> void:
 	lave.shader = load("res://shaders/lave.gdshader")
 	lave.set_shader_parameter("grain", amb.grain)
 	lave.set_shader_parameter("coule", Vector2(0.004, 0.03))
+	lave.set_shader_parameter("eclat", 0.75)
 	var l := Maille.new(6)
 	l.quad(Vector3(-90, -5, -8), Vector3(100, -5, -8), Vector3(130, -5, -110), Vector3(-120, -5, -110), Color.WHITE, Vector3.UP)
 	for q in [[-13.0, 56.0, -30.0, 2.6], [24.0, 74.0, -34.0, 3.2], [-22.0, 40.0, -46.0, 3.6], [36.0, 48.0, -52.0, 4.2], [12.0, 30.0, -60.0, 4.0]]:

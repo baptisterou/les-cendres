@@ -48,7 +48,7 @@ var fond := Fond.new()
 var ecran := MeshInstance3D.new()
 var grain: Texture2D = load("res://assets/grain.png")
 var matieres: Array = []      # tous les matériaux qui suivent la lumière du moment
-var _ombres := true
+var _montre := -4.0           # secondes depuis la dernière mesure de fluidité
 
 
 func construire(monde_: int, fluide: bool) -> void:
@@ -129,6 +129,17 @@ func alleger(oui: bool) -> void:
 	v.msaa_3d = Viewport.MSAA_DISABLED if oui else Viewport.MSAA_2X
 	env.glow_enabled = not oui
 	fond.finesse = 4.0 if oui else 2.4
+
+
+## Si le téléphone peine, la finesse baisse d'un cran, sans rien demander.
+func _process(dt: float) -> void:
+	_montre += dt
+	if _montre < 2.0 or not OS.has_feature("mobile"):
+		return
+	_montre = 0.0
+	var v := get_viewport()
+	if Engine.get_frames_per_second() < 50 and v.scaling_3d_scale > 0.6:
+		v.scaling_3d_scale = maxf(0.6, v.scaling_3d_scale - 0.13)
 
 
 func heure(y: float) -> Dictionary:

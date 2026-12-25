@@ -6,6 +6,7 @@ uniform vec2 coule = vec2(0.02, 0.0);
 uniform float vagues = 1.0;
 uniform float profond = 0.0;   // 1 : s'assombrit sous la surface
 varying float creux;
+uniform float eclat = 1.0;
 varying vec3 mp;
 void vertex() {
 	vec3 g = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -23,5 +24,6 @@ void fragment() {
 	c = mix(c, vec3(1.0, 0.62, 0.12), smoothstep(0.45, 0.95, feu));
 	c = mix(c, vec3(1.0, 0.95, 0.62), smoothstep(0.92, 1.0, feu) * 0.7);
 	c = mix(c, vec3(0.30, 0.03, 0.03), profond * smoothstep(0.2, 4.5, creux) * 0.92);
+	c = mix(vec3(0.42, 0.06, 0.05), c, eclat);
 	ALBEDO = c * (0.95 + feu * 0.25);
 }

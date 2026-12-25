@@ -646,10 +646,11 @@ func _h_coeur(m: Maille, p: Dictionary) -> void:
 	var q := PackedVector2Array()
 	for i in 44:
 		var a := TAU * i / 44.0
-		q.append(Vector2(-16.0 * pow(sin(a), 3.0), 13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a)) * 0.115)
-	q.reverse()
-	for c in [[0.0, 0.55, Color(1.0, 0.34, 0.12, 0.60)], [0.42, 0.95, Color(1.0, 0.46, 0.16, 0.50)], [0.85, 1.15, Color(1.0, 0.62, 0.26, 0.45)]]:
-		k.extrude(Maille.rentrer(q, c[0]), c[1], -c[1], c[2], Color(0, 0, 0, 0), 0.30, 0.0)
+		var pt := Vector2(-16.0 * pow(sin(a), 3.0), 13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a)) * 0.092
+		if q.is_empty() or (pt.distance_to(q[-1]) > 0.16 and pt.distance_to(q[0]) > 0.16):
+			q.append(pt)
+	for c in [[1.0, 0.55, Color(0.92, 0.16, 0.14, 0.90)], [0.74, 0.75, Color(0.98, 0.26, 0.16, 0.84)], [0.46, 0.92, Color(1.0, 0.42, 0.24, 0.78)]]:
+		k.extrude(Transform2D(0.0, Vector2(c[0], c[0]), 0.0, Vector2.ZERO) * q, c[1], -c[1], c[2], Color(0, 0, 0, 0), 0.06, 0.0)
 	var n := decor.poser(k)
 	n.position = o
 	var h := Maille.new(1)

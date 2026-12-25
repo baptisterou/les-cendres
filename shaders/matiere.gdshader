@@ -63,7 +63,7 @@ void fragment() {
 		vec2 q = mp.xz * vec2(0.055, 0.10) + mp.y * vec2(0.03, 0.045);
 		float k = texture(grain, q + TIME * vec2(0.013, 0.009)).r;
 		float k2 = texture(grain, q * 1.31 - TIME * vec2(0.011, 0.015)).r;
-		e += amb_ciel * c * pow(1.0 - abs(k - k2), 14.0) * caustique * (0.35 + 0.65 * clamp(n.y + 0.2, 0.0, 1.0)) * 2.4;
+		e += amb_ciel * c * pow(1.0 - abs(k - k2), 14.0) * caustique * (0.10 + 0.90 * clamp(n.y + 0.1, 0.0, 1.0)) * 2.4;
 	}
 	ALBEDO = c * mix(0.72, 1.0, ao);
 	ROUGHNESS = rugosite;
