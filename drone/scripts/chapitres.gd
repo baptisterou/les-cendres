@@ -14,7 +14,7 @@ const L := [
 		{"t": "va", "p": [-79, 10.4, 30], "r": 4.0, "txt": "Remonte au dortoir", "dit": "« Bravo. Une voix de plus dans le noir. »"}]},
 	{"nom": "Sous la terre", "carte": "sanatorium", "dep": [1, 0.10], "resume": "Un tunnel relie tout. Iris le connaît par cœur.", "etapes": [
 		{"t": "suis", "c": 1, "a": 0.12, "b": 0.33, "txt": "Descends derrière Iris", "dit": "« Les malades passaient dehors. Le charbon, lui, passait dessous. »"},
-		{"t": "vite", "p": [34, 10, -60], "r": 4.5, "s": 16.0, "txt": "Sors avant l'éboulement", "dit": "« Ça craque. Ça craque vraiment. Sors ! »"},
+		{"t": "vite", "p": [34, 10, -60], "r": 4.5, "s": 20.0, "txt": "Sors avant l'éboulement", "dit": "« Ça craque. Ça craque vraiment. Sors ! »"},
 		{"t": "va", "p": [62, 44, -57], "r": 5.0, "txt": "Monte sur la cheminée", "dit": "« D'accord. Je l'avais mieux fait que toi, mais d'accord. »"}]},
 	{"nom": "Le clocher", "carte": "sanatorium", "dep": [1, 0.97], "resume": "De là-haut, le signal porte jusqu'à la centrale.", "etapes": [
 		{"t": "va", "p": [-55.6, 2.4, -37.5], "r": 3.0, "txt": "Entre dans le clocher", "dit": "« La cloche est tombée en 58. Il reste la place de passer. »"},

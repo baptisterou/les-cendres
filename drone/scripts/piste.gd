@@ -13,6 +13,7 @@ var reste := 0.0               # secondes, pour les étapes « vite »
 var marque := Vector3.INF
 var signal_ := false
 var _fait := 0
+var _marge := 0.0              # chaque essai manqué donne un peu plus de temps
 var _t := 0.0
 var _bip := 0.0
 var _iris: ModeleDrone
@@ -43,6 +44,7 @@ func commence() -> void:
 
 func _suivante() -> void:
 	i += 1
+	_marge = 0.0
 	var l: Array = Chapitres.L[chapitre].etapes
 	if i >= l.size():
 		_fini = true
@@ -68,7 +70,7 @@ func _ouvre(parle: bool) -> void:
 	elif e.t == "figure":
 		marque = Chapitres.p(e)
 	if e.t == "vite":
-		reste = e.s
+		reste = e.s + _marge
 	if e.t == "fuis":
 		if partie.chasseur == null:
 			partie.lache_traqueur()
@@ -125,6 +127,7 @@ func rate(pourquoi: String) -> void:
 	drone.place(_depart, _cap)
 	drone.invincible = 2.0
 	partie.jeu.parasite = 1.0
+	_marge += 4.0
 	_ouvre(false)
 
 func figure_faite(cle: String) -> void:
