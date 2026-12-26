@@ -1,6 +1,6 @@
 extends SceneTree
 ## Joue tout seul : godot -s tools/essai.gd -- --essai carte genre course durée dossier [captures/s] [poursuite] [hud=0]
-const FAUX := {"genre": 0, "score": 123450, "temps": 150.0, "combo": 45200, "chaine": 23, "figures": 61, "gagne": true, "neufs": [{"id": "s1", "type": "score", "v": 25000}], "passages": ["La Cage"], "record": true, "medaille": 0, "defis": 3, "ancien": 0,
+const FAUX := {"genre": 0, "score": 123450, "temps": 150.0, "combo": 45200, "chaine": 23, "figures": 61, "gagne": true, "neufs": [{"id": "s1", "type": "score", "v": 25000}], "passages": ["La Cage"], "record": true, "medaille": 0, "xp": {"gain": 412, "avant": 7, "apres": 8, "contrats": [{"cle": "km", "n": 4, "xp": 120}]}, "defis": 3, "ancien": 0,
 	"liste": [["Tonneau droit", 12], ["Flip avant", 9], ["Piqué", 6], ["Frôlement", 5], ["Orbite", 4], ["Chas d'aiguille", 2]]}
 var jeu: Principal
 var a: Array
@@ -82,6 +82,8 @@ func suite() -> void:
 				if libre(d.get_world_3d().direct_space_state, p, ch[i]):
 					recul = i; recul_t = 0.0
 					break
+			if recul < 0:
+				recul = maxi(0, k - 5); recul_t = 0.0
 		if recul >= 0:
 			recul_t += 1.0 / 120.0
 			k = recul
@@ -154,7 +156,9 @@ func suite() -> void:
 	quit()
 
 func ecrans() -> void:
-	var f := [["titre", func(): jeu.ecrans.titre()], ["cartes", func(): jeu.ecrans.cartes()], ["modes", func(): jeu.ecrans.modes(a[0])], ["figures", func(): jeu.ecrans.figures()], ["bilan", func(): jeu.ecrans.bilan(FAUX)], ["hangar", func(): jeu.ecrans.hangar()], ["reglages", func(): jeu.ecrans.reglages(jeu.ecrans.titre)]]
+	Carnet.d.piste = 6; Carnet.d.xp = 2600; Carnet.d.led = 2; Carnet.d.peinture = 1
+	Carnet.d.contrats = [{"cle": "flips", "n": 20, "fait": 12.0, "xp": 170}, {"cle": "km", "n": 4, "fait": 1.4, "xp": 120}, {"cle": "passages", "n": 5, "fait": 0.0, "xp": 150}]
+	var f := [["titre", func(): jeu.ecrans.titre()], ["piste", func(): jeu.ecrans.piste()], ["libre", func(): jeu.ecrans.cartes(true)], ["atelier", func(): jeu.ecrans.atelier()], ["cartes", func(): jeu.ecrans.cartes()], ["modes", func(): jeu.ecrans.modes(a[0])], ["figures", func(): jeu.ecrans.figures()], ["bilan", func(): jeu.ecrans.bilan(FAUX)], ["hangar", func(): jeu.ecrans.hangar()], ["reglages", func(): jeu.ecrans.reglages(jeu.ecrans.titre)]]
 	for q in f:
 		RenderingServer.render_loop_enabled = false   # exige --fixed-fps
 		q[1].call()

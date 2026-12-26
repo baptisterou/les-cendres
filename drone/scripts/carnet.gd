@@ -3,10 +3,12 @@ class_name Carnet
 
 static var d := {}
 static var muet := false   # essais : ne rien écrire
+const ETOILES := {"luciole": 0, "frelon": 5, "moustique": 12, "iris": 0}
 const F := "user://anglemort.save"
 
 static func charge() -> void:
-	d = {"scores": {}, "temps": {}, "fantomes": {}, "etoiles": {}, "passages": {}, "echos": {}, "totaux": {}, "traque": {}, "drone": "luciole", "led": 0, "vu": {},
+	d = {"scores": {}, "temps": {}, "fantomes": {}, "etoiles": {}, "passages": {}, "echos": {}, "totaux": {}, "traque": {}, "drone": "luciole", "led": 0, "peinture": 0, "image": 0, "vu": {},
+		"xp": 0, "metres": 0.0, "contrats": [], "contrats_faits": 0, "lieux": {}, "piste": 0,
 		"reglages": {"mode": 0, "sens": 1.0, "inverse": false, "vue": 0, "qualite": 1, "musique": 0.8, "sons": 0.9, "vibre": true, "roulis": true, "gaucher": false}}
 	if muet or not FileAccess.file_exists(F):
 		return
@@ -57,4 +59,4 @@ static func medaille(carte: String, i: int) -> int:
 	return 3 if t <= o * 0.8 else (2 if t <= o else 1)
 
 static func drone_ouvert(nom: String) -> bool:
-	return etoiles() >= {"luciole": 0, "frelon": 5, "moustique": 12}[nom]
+	return int(d.piste) >= Chapitres.L.size() if nom == "iris" else etoiles() >= ETOILES[nom]

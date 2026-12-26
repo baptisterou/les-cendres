@@ -18,6 +18,8 @@ const MODELES := {
 		"mot": "Une fusée. Il glisse, il hurle, il pardonne moins.", "teinte": Color(0.42, 0.10, 0.05), "led": Color(1.0, 0.55, 0.12), "taille": 1.08},
 	"moustique": {"nom": "Moustique", "vmax": 14.5, "turbo": 24.0, "nerf": 6.0, "tour": 3.5, "rayon": 0.11, "coque": 65.0, "masse": 0.19, "force": 8.0, "air": 0.016,
 		"mot": "Minuscule et vif : il passe partout, au moindre choc il souffre.", "teinte": Color(0.13, 0.10, 0.22), "led": Color(0.75, 0.4, 1.0), "taille": 0.6},
+	"iris": {"nom": "Iris", "vmax": 16.0, "turbo": 28.0, "nerf": 5.6, "tour": 3.2, "rayon": 0.17, "coque": 110.0, "masse": 0.52, "force": 9.5, "air": 0.015,
+		"mot": "Le sien. Réglé à la main, au gramme près.", "teinte": Color(0.70, 0.72, 0.74), "led": Color(1.0, 0.45, 0.75), "taille": 0.9},
 }
 
 var carte: Carte
@@ -42,6 +44,7 @@ var invincible := 0.0
 var turbo_actif := false
 var turbo_gratuit := false
 var glisse := false
+var solide := false                   # vol libre : on rebondit, on ne casse pas
 var fig_axe := Vector3.ZERO
 var fig_t := -1.0
 var fig_duree := 0.5
@@ -99,7 +102,7 @@ func choisis(nom: String) -> void:
 		visuel.queue_free()
 	visuel = ModeleDrone.new()
 	add_child(visuel)
-	visuel.construis(spec, carte)
+	visuel.construis(Progres.habille(spec), carte)
 
 func place(p: Vector3, c: float) -> void:
 	global_position = p
@@ -240,7 +243,7 @@ func _vole_fluide(dt: float) -> void:
 	if glisse:
 		k *= 0.20
 	if fig_t >= 0.0:      # une figure emmène le drone de son côté
-		veut += b.x * -fig_axe.z * 6.5 + (Vector3.UP * 3.5 if fig_axe == Vector3.RIGHT else Vector3.ZERO)
+		veut += b.x * -fig_axe.z * 5.0 + (Vector3.UP * 3.5 if fig_axe == Vector3.RIGHT else Vector3.ZERO)
 	_assiste(dt, veut, k, b)
 	# la caméra stabilisée ne rend qu'une partie de l'inclinaison réelle
 	var penche := asin(clampf((Basis(quad.corps) * rotation_figure().inverse()).y.dot(b.x), -1.0, 1.0))
@@ -283,7 +286,7 @@ func _assiste(dt: float, veut: Vector3, k: float, b: Basis) -> void:
 		var d := 6.0 * fposmod(fig_t, 1.0) * (1.0 - fposmod(fig_t, 1.0)) if fig_nb == 1 else 1.0
 		taux_v += fig_axe * d * TAU / fig_duree
 		if up.y > 0.25:      # on pousse avant et après le tour, moteurs coupés sur le dos
-			pousse = maxf(pousse, Quadri.G * 2.6)
+			pousse = maxf(pousse, Quadri.G * (7.0 if fig_axe.z != 0.0 else 2.8) * clampf(pres.h - 0.4, 0.2, 1.0))
 	velocity = quad.pas(dt, taux_v, minf(pousse, mx), velocity)
 
 ## Dehors, l'air bouge un peu ; dedans, non.
@@ -405,12 +408,13 @@ func _decoince(dt: float) -> void:
 
 func _heurte(vn: float, _n: Vector3) -> void:
 	secousse = minf(1.0, secousse + vn * 0.055)
-	coque -= maxf(0.0, vn - 3.0) * 4.2
+	if not solide:
+		coque -= maxf(0.0, vn - 3.0) * 4.2
 	invincible = 0.22
 	fig_t = -1.0
 	quad.bouscule(_n, velocity.normalized(), minf(16.0, vn * 1.3))
 	choc.emit(vn)
-	if coque <= 0.0 or vn > 17.5:
+	if not solide and (coque <= 0.0 or vn > 17.5):
 		detruis()
 
 func detruis() -> void:

@@ -28,6 +28,9 @@ func pose(p: Vector3, t: Vector2, cap: float, m: ShaderMaterial) -> void:
 	_forme.shape = b
 	add_child(_forme)
 
+func entiere() -> bool:
+	return _mi.visible
+
 func remets() -> void:
 	_mi.visible = true
 	_forme.set_deferred("disabled", false)

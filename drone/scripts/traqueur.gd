@@ -43,9 +43,11 @@ func _process(dt: float) -> void:
 	temps_trace.append(t)
 	if drone.vivant():
 		var al := drone.velocity.length()
-		retard -= dt * (0.10 * niveau + clampf((9.0 - al) * 0.12, 0.0, 1.0)) * (0.32 if course else 1.0)
+		retard -= dt * (0.10 * niveau + clampf((9.0 - al) * 0.12, 0.0, 1.0)) * (0.26 if course else 1.0)
 		if al > 19.0:
 			retard = minf(6.0, retard + dt * 0.16)
+	elif course:
+		retard = maxf(retard, 2.2)      # un crash coûte du terrain, pas la course
 	else:
 		retard -= dt * 0.25
 	retard = maxf(retard, 0.0)

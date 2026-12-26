@@ -26,7 +26,7 @@ static func cree(infos: Dictionary) -> Environment:
 ## L'œil s'ouvre dans le noir et se ferme au soleil.
 static func exposition(l: Color) -> float:
 	var m := l.r * 0.3 + l.g * 0.55 + l.b * 0.15 + l.a * 0.5
-	return clampf(0.80 / pow(m + 0.02, 0.55), 0.42, 5.0) * clarte
+	return clampf(0.80 / pow(m + 0.02, 0.55) / (1.0 + 0.20 * maxf(0.0, m - 1.0)), 0.28, 5.0) * clarte      # le plein soleil ne doit pas brûler les façades
 
 static func force_phare(l: Color) -> float:
 	var m := l.r * 0.3 + l.g * 0.55 + l.b * 0.15 + l.a * 0.3

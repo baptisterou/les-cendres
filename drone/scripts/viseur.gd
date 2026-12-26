@@ -210,20 +210,16 @@ func _draw() -> void:
 		if al > 3.0 and not drone.cam.is_position_behind(drone.global_position + drone.velocity):
 			var q := drone.cam.unproject_position(drone.cam.global_position + drone.velocity.normalized() * 20.0) * (s / get_viewport_rect().size)
 			draw_circle(q, 4.0, Color(Style.VERT, 0.75))
-	t(Vector2(c.x - 260, c.y + 12), "%d" % int(al * 3.6), 34, Color(1, 1, 1, 0.85), 2, Style.gras)
-	t(Vector2(c.x - 252, c.y + 12), "km/h", 19, Color(1, 1, 1, 0.55), 0)
-	t(Vector2(c.x + 236, c.y + 12), "%+d" % int(roundf(drone.global_position.y)), 34, Color(1, 1, 1, 0.85), 2, Style.gras)
-	t(Vector2(c.x + 244, c.y + 12), "m", 19, Color(1, 1, 1, 0.55), 0)
-	# jauges
-	var y := s.y - 34.0
-	barre(Vector2(c.x - 214, y), 200, 9, drone.energie / 100.0, Style.VERT if not drone.turbo_gratuit else Color.from_hsv(fmod(tps * 0.7, 1.0), 0.5, 1.0))
-	t(Vector2(c.x - 214, y - 8), "TURBO", 18, Color(1, 1, 1, 0.7))
-	var cq: float = drone.coque / drone.spec.coque
-	barre(Vector2(c.x + 14, y), 200, 9, cq, Style.BLANC if cq > 0.4 else Style.ROUGE)
-	t(Vector2(c.x + 214, y - 8), "COQUE", 18, Color(1, 1, 1, 0.7), 2)
-	_entete(s, m, tps)
-	_combo(s, m, tps)
-	_defi(c)
+	if partie.genre == Partie.BALADE:
+		pass      # vol libre : l'image, et presque rien d'autre
+	else:
+		_instruments(s, c, al, tps)
+	if partie.zen():
+		_doux(s, m)
+	else:
+		_entete(s, m, tps)
+		_combo(s, m, tps)
+		_defi(c)
 	# messages
 	if _msg[2] > 0.0:
 		var a := clampf(_msg[2] * 4.0, 0, 1)
@@ -236,7 +232,17 @@ func _draw() -> void:
 		t(Vector2(c.x, c.y + 60), str(maxi(1, n)), int(170 + f * 90), Color(1, 1, 1, clampf(f * 2.0, 0, 1)), 1, Style.gras)
 	if _sous[1] > 0.0:
 		var a := clampf(_sous[1] * 2.0, 0, 1)
-		t(Vector2(c.x, s.y - 92), _sous[0], 36, Color(1.0, 0.93, 0.80, a), 1, Style.main_)
+		var l1: String = _sous[0]
+		var l2 := ""
+		if Style.main_.get_string_size(l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x > 640.0:      # deux lignes : jamais sous les boutons
+			var k := l1.find(" ", l1.length() / 2)
+			l2 = l1.substr(k + 1)
+			l1 = l1.left(k)
+		var la := maxf(Style.main_.get_string_size(l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x, Style.main_.get_string_size(l2, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x) + 44.0
+		var y0 := s.y - (128.0 if l2 != "" else 92.0)
+		draw_rect(Rect2(c.x - la / 2, y0 - 34, la, 82.0 if l2 != "" else 46.0), Color(0.02, 0.03, 0.04, 0.5 * a))
+		t(Vector2(c.x, y0), l1, 36, Color(1.0, 0.93, 0.80, a), 1, Style.main_)
+		t(Vector2(c.x, y0 + 36), l2, 36, Color(1.0, 0.93, 0.80, a), 1, Style.main_)
 	if _aide_t > 0.0 and _aide != "":
 		var a := clampf(_aide_t * 2.0, 0, 1)
 		var l := Style.demi.get_string_size(_aide, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
@@ -248,6 +254,57 @@ func _draw() -> void:
 	if not drone.vivant():
 		t(Vector2(c.x, c.y), "NO SIGNAL", 64, Color(1, 1, 1, 0.9), 1, Style.gras)
 	_manches(s)
+
+func _instruments(s: Vector2, c: Vector2, al: float, tps: float) -> void:
+	t(Vector2(c.x - 260, c.y + 12), "%d" % int(al * 3.6), 34, Color(1, 1, 1, 0.85), 2, Style.gras)
+	t(Vector2(c.x - 252, c.y + 12), "km/h", 19, Color(1, 1, 1, 0.55), 0)
+	t(Vector2(c.x + 236, c.y + 12), "%+d" % int(roundf(drone.global_position.y)), 34, Color(1, 1, 1, 0.85), 2, Style.gras)
+	t(Vector2(c.x + 244, c.y + 12), "m", 19, Color(1, 1, 1, 0.55), 0)
+	# jauges
+	var y := s.y - 34.0
+	barre(Vector2(c.x - 214, y), 200, 9, drone.energie / 100.0, Style.VERT if not drone.turbo_gratuit else Color.from_hsv(fmod(tps * 0.7, 1.0), 0.5, 1.0))
+	t(Vector2(c.x - 214, y - 8), "TURBO", 18, Color(1, 1, 1, 0.7))
+	var cq: float = drone.coque / drone.spec.coque
+	barre(Vector2(c.x + 14, y), 200, 9, cq, Style.BLANC if cq > 0.4 else Style.ROUGE)
+	t(Vector2(c.x + 214, y - 8), "COQUE", 18, Color(1, 1, 1, 0.7), 2)
+
+## Vol libre et piste d'Iris : ni score ni combo. Le nom de la figure, l'objectif s'il y en a un.
+func _doux(s: Vector2, m: float) -> void:
+	var c := s.x * 0.5
+	var yy := s.y * 0.72
+	if _noms.size() > 0:
+		var n: Array = _noms[-1]
+		var a := clampf(2.0 - n[2], 0, 1)
+		t(Vector2(c, yy), n[0], 34, Color(1, 1, 1, a * 0.9), 1, Style.gras)
+	if partie.genre == Partie.BALADE:
+		if figures.nb_figures > 0:
+			t(Vector2(34 + m, 58), "%d figure%s" % [figures.nb_figures, "s" if figures.nb_figures > 1 else ""], 28, Color(1, 1, 1, 0.55))
+		return
+	var p := partie.piste
+	if p == null or p.texte == "" or not partie.lancee:
+		return
+	var l := maxf(300.0, Style.demi.get_string_size(p.texte, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 56 + (90 if p.reste > 0.0 else 0))
+	draw_rect(Rect2(c - l / 2, 26, l, 52), Color(0.02, 0.03, 0.04, 0.62))
+	draw_rect(Rect2(c - l / 2, 26, 5, 52), Style.VERT)
+	t(Vector2(c - l / 2 + 26, 63), p.texte, 32, Style.BLANC, 0, null, false)
+	if p.reste > 0.0:
+		t(Vector2(c + l / 2 - 18, 64), "%.1f" % p.reste, 38, Style.ROUGE if p.reste < 5.0 else Style.ORANGE, 2, Style.gras, false)
+	if p.signal_ or p.e.get("t", "") == "suis":
+		draw_rect(Rect2(c - l / 2, 78, l, 6), Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(c - l / 2, 78, l * clampf(p.avance_, 0, 1), 6), Style.VERT.lerp(Style.ROSE, p.avance_))
+	if p.e.get("t", "") == "radio":
+		t(Vector2(c, 116), "signal %d %%" % int(p.avance_ * 100.0), 28, Style.ROSE, 1, Style.gras)
+	elif p.e.get("t", "") == "photo":      # viseur d'appareil
+		var o := Vector2(c, s.y * 0.5)
+		var r := 120.0 - 34.0 * clampf(p.avance_, 0, 1)
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var k: Vector2 = o + q * Vector2(r * 1.4, r)
+			draw_line(k, k - Vector2(q.x * 34, 0), Style.BLANC, 3.0, true)
+			draw_line(k, k - Vector2(0, q.y * 34), Style.BLANC, 3.0, true)
+	if partie.chasseur:
+		var d := partie.danger
+		barre(Vector2(c - 160, 100), 320, 8, d, Style.ORANGE.lerp(Style.ROUGE, d))
+		t(Vector2(c, 134), "ARGOS EST SUR TOI" if d > 0.75 else "Argos à %.1f s" % partie.chasseur.retard, 24, Color(Style.ROUGE.lerp(Color.WHITE, 0.35), 0.95), 1)
 
 func _entete(s: Vector2, m: float, tps: float) -> void:
 	var c := s.x * 0.5
@@ -349,9 +406,11 @@ func _marqueurs() -> void:
 		var g := partie.porte_suivante()
 		if not g.is_empty() and g.p.distance_to(p) > 3.0:
 			_marque(g.p, Style.VERT, "%d m" % int(g.p.distance_to(p)))
+	if partie.piste and partie.piste.marque.is_finite() and partie.piste.marque.distance_to(p) > 2.0:
+		_marque(partie.piste.marque, Style.VERT if partie.piste.e.get("t", "") != "suis" else Style.ROSE, "%d m" % int(partie.piste.marque.distance_to(p)))
 	if partie.genre == Partie.BALADE or partie.genre == Partie.SESSION:
 		var e := partie.echo_proche()
-		if not e.is_empty() and (partie.genre == Partie.BALADE or e.d < 30.0):
+		if not e.is_empty() and e.d < 30.0:
 			_marque(e.p, Style.ORANGE, "écho %d m" % int(e.d))
 
 func _manches(s: Vector2) -> void:
@@ -372,5 +431,5 @@ func _manches(s: Vector2) -> void:
 		draw_circle(q, r, Color(k[3], 0.38 if k[2] else 0.07))
 		draw_arc(q, r, 0, TAU, 48, Color(k[3], 0.95 if k[2] else 0.55), 2.5, true)
 		if k[0] == "turbo":
-			draw_arc(q, r - 7, -PI / 2, -PI / 2 + TAU * drone.energie / 100.0, 48, Color(Style.VERT, 0.8), 5.0, true)
+			draw_arc(q, r - 7, -PI / 2, -PI / 2 + TAU * (1.0 if drone.turbo_gratuit else drone.energie / 100.0), 48, Color(Style.VERT, 0.8), 5.0, true)
 		t(q + Vector2(0, 9), k[1], 25, Color(1, 1, 1, 0.92), 1, Style.gras, false)

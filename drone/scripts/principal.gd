@@ -183,6 +183,7 @@ func relance() -> void:
 func _demarre() -> void:
 	get_tree().paused = false
 	if partie:
+		partie.range_()
 		partie.queue_free()
 	drone.choisis(Carnet.d.drone)
 	drone.mode = Drone.ACRO if Carnet.r("mode") == 1 else Drone.FLUIDE
@@ -219,7 +220,7 @@ func _demarre() -> void:
 	_aides.clear()
 	if not Carnet.d.vu.get("tuto", false):
 		_aides = [[1.0, "Pouce gauche : avancer. Pousse à fond vers le haut : TURBO."], [7.5, "Pouce droit : regarder. Le drone va où tu regardes."],
-			[14.0, "Balaye d'un coup sec à droite de l'écran : flip ou tonneau."], [22.0, "Enchaîne les figures sans toucher les murs : le multiplicateur grimpe."],
+			[14.0, "Balaye d'un coup sec à droite : flip ou tonneau. Tiens vers le haut : looping."], [22.0, "Enchaîne les figures sans toucher les murs : le multiplicateur grimpe."],
 			[30.0, "Maintiens GLISSE et tourne : dérapage. Frôle les murs : flow."]]
 	elif _dernier.genre == Partie.TRAQUE:
 		_aides = [[0.5, "Sème-le avec des figures. Quand il te verrouille : flip !"]]
@@ -240,6 +241,8 @@ func pause(oui: bool) -> void:
 		ecrans.vide()
 
 func quitte_vol() -> void:
+	if partie:
+		partie.range_()
 	get_tree().paused = false
 	sons.etouffe(false)
 	if partie:
@@ -279,7 +282,7 @@ func _notification(q: int) -> void:
 # ------------------------------------------------------------ réactions
 func _sur_figure(nom: String, pts: int, grande: bool, cle: String) -> void:
 	viseur.figure(nom, pts, grande, cle)
-	sons.joue("figure", 0.55, 1.0 + minf(figures.mult, 24) * 0.045)
+	sons.joue("figure", 0.3 if _zen() else 0.55, 1.0 + minf(figures.mult, 24) * 0.045)
 	if grande:
 		sons.vibre(30, 0.4)
 	if partie:
@@ -292,17 +295,29 @@ func _sur_flip(nom: String) -> void:
 	sons.joue("turbo", 0.45, 1.5)
 	sons.vibre(18, 0.3)
 
+func _zen() -> bool:
+	return partie != null and partie.zen()
+
 func _sur_banque(t: int, nb: int) -> void:
+	if _zen():
+		if partie.chasseur:
+			partie.chasseur.seme(t)
+		return
 	viseur.banque(t, true)
 	sons.joue("banque", clampf(0.35 + nb * 0.05, 0.3, 0.9), 0.95 + minf(nb, 12) * 0.02)
 	if partie and partie.chasseur:
 		partie.chasseur.seme(t)
 
 func _sur_perdu(t: int) -> void:
+	if _zen():
+		return
 	viseur.banque(t, false)
 	sons.joue("perdu", 0.6)
 
 func _sur_flow(oui: bool) -> void:
+	if partie and partie.genre == Partie.BALADE:
+		drone.turbo_gratuit = true
+		return
 	sons.joue("flow" if oui else "flow_fin", 0.9)
 	if oui:
 		viseur.message("FLOW", "points doublés, turbo infini", 1.4)
@@ -353,7 +368,8 @@ func _process(dt: float) -> void:
 	objectif.set_shader_parameter("vitesse", _vit)
 	objectif.set_shader_parameter("choc", _choc)
 	objectif.set_shader_parameter("parasite", p)
-	objectif.set_shader_parameter("flow", _flow)
+	objectif.set_shader_parameter("flow", _flow if not _zen() else 0.0)
+	objectif.set_shader_parameter("filtre", int(Carnet.d.image) if etat in [VOL, PAUSE, BILAN] else 0)
 	objectif.set_shader_parameter("t", fmod(tps, 100.0))
 	objectif.set_shader_parameter("courbure", 0.10 if etat == VOL and drone and not drone.vue_poursuite else 0.03)
 	if _poussieres:

@@ -7,7 +7,7 @@ signal message(titre: String, sous: String, duree: float)
 signal sous_titre(texte: String)
 signal defi_change
 
-enum { SESSION, COURSE, TRAQUE, BALADE }
+enum { SESSION, COURSE, TRAQUE, BALADE, PISTE }
 
 const DUREE_SESSION := 150.0
 
@@ -43,6 +43,11 @@ var chasseur: Traqueur
 var trace: Array = []           # fantôme en cours d'enregistrement
 var fantome: Array = []
 var hors := 0.0
+var piste: Piste
+var metres := 0.0
+var depose := false
+var neufs_lieux := 0
+var _iris: ModeleDrone
 var danger := 0.0
 var fantome_ecart := 0.0
 var _noeuds_portes: Array = []
@@ -63,7 +68,8 @@ func prepare() -> void:
 	figures.remise()
 	figures.actif = true
 	drone.fige = true
-	drone.turbo_gratuit = false
+	drone.turbo_gratuit = genre == BALADE
+	drone.solide = genre == BALADE
 	var dep: Vector3 = infos.depart
 	var cap: float = infos.cap
 	if genre == COURSE or genre == TRAQUE:
@@ -82,17 +88,28 @@ func prepare() -> void:
 				var s: Dictionary = Drone.MODELES[Carnet.d.drone].duplicate()
 				s.led = Color(0.4, 0.7, 1.0)
 				_fantome_n.construis(s, carte)
-	if genre == SESSION or genre == BALADE:
+	if genre == PISTE:
+		piste = Piste.new()
+		piste.partie = self
+		piste.drone = drone
+		add_child(piste)
+		piste.prepare(course)
+		dep = piste.depart()[0]
+		cap = piste.depart()[1]
+	if genre == SESSION:
 		_pose_cellules()
 	_pose_vitres()
 	_pose_echos()
 	drone.place(dep, cap)
+	if zen():
+		compte = 0.6
+	if genre == BALADE and int(Carnet.d.piste) >= Chapitres.L.size():      # l'histoire finie, elle vole avec toi
+		_iris = ModeleDrone.new()
+		add_child(_iris)
+		_iris.construis({"teinte": Color(0.70, 0.72, 0.74), "led": Color(1.0, 0.45, 0.75), "taille": 1.25}, carte)
+		halo(Vector3.ZERO, Color(1.0, 0.45, 0.75), 1.5, 1.0, _iris)
 	if genre == TRAQUE or (genre == COURSE and Donnees.parcours(nom)[course].evasion):
-		chasseur = Traqueur.new()
-		chasseur.partie = self
-		chasseur.course = genre == COURSE
-		add_child(chasseur)
-		chasseur.prepare(drone, carte)
+		lache_traqueur()
 
 func lueur(t: Color, f: float, g: int, ph := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -223,7 +240,7 @@ func _pose_echos() -> void:
 	for i in infos.echos.size():
 		if i in pris and genre != BALADE:
 			continue
-		if genre == COURSE or genre == TRAQUE:
+		if genre != SESSION and genre != BALADE:
 			continue
 		var p := Donnees.v(infos.echos[i].p)
 		var n := Node3D.new()
@@ -247,13 +264,17 @@ func _process(dt: float) -> void:
 	if not lancee:
 		var av := ceili(compte)
 		compte -= dt
-		if ceili(compte) != av and compte > 0.0:
+		if ceili(compte) != av and compte > 0.0 and not zen():
 			sons.joue("compte")
 		if compte <= 0.0:
 			lancee = true
 			drone.fige = false
-			sons.joue("depart")
-			message.emit("VOLE !", "", 0.7)
+			sons.joue("depart", 0.4 if zen() else 1.0)
+			if piste:
+				message.emit(Chapitres.L[course].nom.to_upper(), "Chapitre %d" % (course + 1), 2.0)
+				piste.commence()
+			elif genre != BALADE:
+				message.emit("VOLE !", "", 0.7)
 		elif av == 3 and compte > 2.95:
 			sons.joue("compte")
 		if _fil:
@@ -261,6 +282,14 @@ func _process(dt: float) -> void:
 		return
 	temps += dt
 	var p := drone.global_position
+	if drone.vivant():
+		metres += drone.velocity.length() * dt
+	if piste:
+		piste.avance(dt, p)
+		if terminee:
+			return
+	_lieux(p)
+	_compagne(dt)
 	match genre:
 		SESSION:
 			batterie -= dt
@@ -278,7 +307,7 @@ func _process(dt: float) -> void:
 	_passages(p)
 	_echos(p)
 	_limites(dt, p)
-	var ener := 0.55 if genre == BALADE else 1.0
+	var ener := 0.0 if genre == BALADE else (0.75 if genre == PISTE else 1.0)
 	sons.couches(1.0, clampf(drone.velocity.length() / 9.0 + figures.mult * 0.12, 0.0, 1.0) * ener if drone.vivant() else 0.0, 1.0 if figures.en_flow else clampf((figures.mult - 5) * 0.09, 0.0, 0.6))
 
 func _limites(dt: float, p: Vector3) -> void:
@@ -372,6 +401,8 @@ func _sur_vitre(_v: Vitre) -> void:
 	sons.joue(["verre0", "verre1"].pick_random(), 0.9, randf_range(0.9, 1.15))
 	sons.vibre(40, 0.6)
 	drone.secousse = maxf(drone.secousse, 0.45)
+	if piste:
+		piste.vitre_brisee()
 	if defi.get("type", "") == "vitre":
 		_reussit_defi()
 
@@ -450,6 +481,8 @@ func _nouveau_defi(p: Vector3) -> void:
 	defi_change.emit()
 
 func figure_faite(cle: String) -> void:
+	if piste:
+		piste.figure_faite(cle)
 	if defi.get("type", "") == "figure" and defi.cle == cle:
 		_reussit_defi()
 
@@ -526,6 +559,9 @@ func porte_suivante() -> Dictionary:
 
 # ------------------------------------------------------------ fin
 func attrape() -> void:
+	if piste:
+		piste.rate("ATTRAPÉ")
+		return
 	drone.detruis()
 	drone.fige = true
 	message.emit("ATTRAPÉ", "", 1.5)
@@ -541,11 +577,17 @@ func termine(gagne := true) -> void:
 	var b := {"genre": genre, "score": figures.score, "temps": temps, "combo": figures.meilleur_combo, "chaine": figures.plus_longue, "figures": figures.nb_figures,
 		"gagne": gagne, "neufs": [], "passages": nouveaux_passages.duplicate(), "record": false, "medaille": 0, "defis": defis_reussis}
 	var cle := "%s_%d" % [nom, course]
+	var xp := 0
 	match genre:
+		PISTE:
+			b.neuf = course >= int(Carnet.d.piste)
+			xp = 350 if b.neuf else 60
+			Carnet.d.piste = maxi(Carnet.d.piste, course + 1)
 		SESSION:
 			var av: int = Carnet.d.scores.get(nom, 0)
 			b.ancien = av
 			b.record = figures.score > av
+			xp = mini(260, 40 + int(sqrt(float(figures.score)) / 3.0))
 			if b.record:
 				Carnet.d.scores[nom] = figures.score
 			var et: Array = Carnet.liste("etoiles", nom)
@@ -558,6 +600,7 @@ func termine(gagne := true) -> void:
 				var av: float = Carnet.d.temps.get(cle, 0.0)
 				b.ancien = av
 				b.record = av <= 0.0 or temps < av
+				xp = 90 + (80 if b.record else 0)
 				if b.record:
 					Carnet.d.temps[cle] = temps
 					Carnet.d.fantomes[cle] = trace.duplicate()
@@ -567,13 +610,13 @@ func termine(gagne := true) -> void:
 			var av: float = Carnet.d.traque.get(nom, 0.0)
 			b.ancien = av
 			b.record = temps > av
+			xp = mini(200, int(temps * 2.0))
 			if b.record:
 				Carnet.d.traque[nom] = temps
 	b.liste = []
 	for c in figures.bilan:
 		if Figures.NOMS.has(c):
 			b.liste.append([Figures.NOMS[c], figures.bilan[c]])
-			Carnet.d.totaux[c] = Carnet.d.totaux.get(c, 0) + figures.bilan[c]
 	var ps := 0
 	for c in figures.bilan:
 		if c.begins_with("passage_"):
@@ -581,8 +624,78 @@ func termine(gagne := true) -> void:
 	if ps > 0:
 		b.liste.append(["Passages secrets", ps])
 	b.liste.sort_custom(func(x, y): return x[1] > y[1])
-	Carnet.sauve()
+	b.xp = range_(xp + 120 * b.neufs.size())
 	finie.emit(b)
+
+## Garde ce que le vol a rapporté. Appelé aussi quand on quitte en route : rien n'est perdu.
+func range_(xp := 0) -> Dictionary:
+	if depose:
+		return {}
+	depose = true
+	for c in figures.bilan:
+		if Figures.NOMS.has(c):
+			Carnet.d.totaux[c] = Carnet.d.totaux.get(c, 0) + figures.bilan[c]
+	var r := Progres.depose(figures.bilan, metres, xp + 80 * neufs_lieux + 100 * nouveaux_passages.size())
+	Carnet.sauve()
+	return r
+
+func zen() -> bool:
+	return genre == BALADE or genre == PISTE
+
+# ------------------------------------------------------------ lieux, traqueur, compagne
+func _lieux(p: Vector3) -> void:
+	if genre != BALADE and genre != PISTE:
+		return
+	var pris: Array = Carnet.liste("lieux", nom)
+	for l in Chapitres.LIEUX[nom]:
+		if not (l[0] in pris) and Vector3(l[1], l[2], l[3]).distance_to(p) < l[4]:
+			pris.append(l[0])
+			neufs_lieux += 1
+			message.emit(l[0], "lieu découvert · %d / %d" % [pris.size(), Chapitres.LIEUX[nom].size()], 2.6)
+			sons.joue("flow_fin", 0.45, 1.2)
+
+func lache_traqueur() -> void:
+	chasseur = Traqueur.new()
+	chasseur.partie = self
+	chasseur.course = genre != TRAQUE
+	add_child(chasseur)
+	chasseur.prepare(drone, carte)
+	if piste:
+		chasseur.retard = 5.5
+		message.emit("ARGOS T'A REPÉRÉ", "", 1.6)
+
+func retire_traqueur() -> void:
+	if chasseur:
+		chasseur.queue_free()
+		chasseur = null
+		danger = 0.0
+
+func vitre_proche(p: Vector3) -> Vector3:
+	var r := Vector3.INF
+	var m := 1e9
+	for v in vitres:
+		if is_instance_valid(v) and not v.is_queued_for_deletion() and v.entiere():
+			var d := v.global_position.distance_to(p)
+			if d < m:
+				m = d; r = v.global_position
+	return r
+
+## Elle suit ta trace, deux secondes derrière, un peu au-dessus.
+func _compagne(dt: float) -> void:
+	if _iris == null:
+		return
+	var h := drone.historique
+	if h.size() < 14:
+		_iris.visible = false
+		return
+	_iris.visible = true
+	var c: Vector3 = h[h.size() - 12][0] + Vector3.UP * 0.25
+	var p := _iris.global_position.lerp(c, 1.0 - exp(-4.0 * dt)) if _iris.global_position.distance_to(c) < 25.0 else c
+	_iris.global_position = p
+	var a := drone.global_position - p
+	if a.length() > 1.0:
+		_iris.basis = Basis.looking_at(a.normalized(), Vector3.UP if absf(a.normalized().y) < 0.95 else Vector3.RIGHT).scaled(Vector3.ONE * 1.25)
+	_iris.tourne(0.8, dt)
 
 func _atteint(o: Dictionary) -> bool:
 	match o.type:
