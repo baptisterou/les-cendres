@@ -12,10 +12,12 @@ const L := [
 		{"t": "radio", "p": [-79, 3.4, -2], "r": 4.0, "txt": "Trouve la source du signal", "dit": "« J'ai caché un relais là où on jouait la comédie. Écoute, tu vas chauffer. »"},
 		{"t": "figure", "p": [-79, 4.5, 4], "r": 14.0, "cle": "flip", "n": 3, "txt": "Fais 3 figures sur scène", "dit": "« Le relais se recharge au mouvement. Fais le spectacle ! »"},
 		{"t": "va", "p": [-79, 10.4, 30], "r": 4.0, "txt": "Remonte au dortoir", "dit": "« Bravo. Une voix de plus dans le noir. »"}]},
-	{"nom": "Sous la terre", "carte": "sanatorium", "dep": [1, 0.10], "resume": "Un tunnel relie tout. Iris le connaît par cœur.", "etapes": [
-		{"t": "suis", "c": 1, "a": 0.12, "b": 0.33, "txt": "Descends derrière Iris", "dit": "« Les malades passaient dehors. Le charbon, lui, passait dessous. »"},
-		{"t": "vite", "p": [34, 10, -60], "r": 4.5, "s": 20.0, "txt": "Sors avant l'éboulement", "dit": "« Ça craque. Ça craque vraiment. Sors ! »"},
-		{"t": "va", "p": [62, 44, -57], "r": 5.0, "txt": "Monte sur la cheminée", "dit": "« D'accord. Je l'avais mieux fait que toi, mais d'accord. »"}]},
+	{"nom": "Sous la terre", "carte": "sanatorium", "dep": [1, 0.13], "resume": "Un tunnel relie tout. Iris le connaît par cœur.", "etapes": [
+		{"t": "radio", "p": [45, -2.1, 0], "r": 4.0, "txt": "Trouve le relais du sous-sol", "dit": "« Les malades passaient en haut. Le charbon, lui, passait dessous. Descends. »"},
+		{"t": "vite", "p": [0, 3, 6], "r": 5.0, "s": 22.0, "txt": "Remonte dans le hall", "dit": "« Ça craque. Ça craque vraiment. Remonte ! »"},
+		{"t": "va", "p": [-1, 5, -24], "r": 5.0, "txt": "Traverse la verrière", "dit": "« D'accord. Je l'avais mieux fait que toi, mais d'accord. »"},
+		{"t": "va", "p": [62, 4, -58], "r": 5.0, "txt": "Trouve le pied de la cheminée", "dit": "« La chaufferie est derrière. Vise la grande cheminée. »"},
+		{"t": "vite", "p": [62, 45, -58], "r": 6.0, "s": 16.0, "txt": "Remonte le conduit", "dit": "« Et maintenant, tout droit. Par l'intérieur. »"}]},
 	{"nom": "Le clocher", "carte": "sanatorium", "dep": [1, 0.97], "resume": "De là-haut, le signal porte jusqu'à la centrale.", "etapes": [
 		{"t": "va", "p": [-55.6, 2.4, -37.5], "r": 3.0, "txt": "Entre dans le clocher", "dit": "« La cloche est tombée en 58. Il reste la place de passer. »"},
 		{"t": "vite", "p": [-55.6, 22, -37.5], "r": 4.0, "s": 14.0, "txt": "Remonte la tour d'une traite", "dit": "« Tout droit vers le ciel. Sans respirer. »"},

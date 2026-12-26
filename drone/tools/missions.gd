@@ -43,6 +43,8 @@ func chapitre(n: int) -> void:
 		var e := pi.e
 		if pi.i != i:
 			i = pi.i; t = 0.0; ch = PackedVector3Array()
+		if "trace" in OS.get_cmdline_user_args() and Engine.get_physics_frames() % 120 == 0:
+			print("  %s %.0f s %s v=%.1f %s k=%d/%d" % [e.t, t, d.global_position.snapped(Vector3.ONE * 0.1), d.velocity.length(), "" if ch.is_empty() else str(ch[mini(k, ch.size() - 1)].snapped(Vector3.ONE * 0.1)), k, ch.size()])
 		if t > 60.0:
 			print("ÉCHEC  chapitre %d étape %d (%s) : %s, drone %s" % [n + 1, i + 1, e.t, e.txt, d.global_position.snapped(Vector3.ONE)])
 			fautes += 1
@@ -64,7 +66,7 @@ func chapitre(n: int) -> void:
 		if e.t == "figure" and e.cle == "looping" and d.global_position.distance_to(vise) < e.r:
 			d.cmd_va = Vector2(0, 1); d.cmd_vue = Vector2(0, 1)
 			continue
-		d.cmd_turbo = e.t in ["vite", "fuis"]
+		d.cmd_turbo = e.t in ["vite", "fuis"] and vise.is_finite() and libre(d.global_position, vise)      # à fond seulement si la voie est libre
 		if not vise.is_finite():
 			d.cmd_va = Vector2.ZERO; d.cmd_vue = Vector2.ZERO
 			continue
@@ -78,7 +80,7 @@ func chapitre(n: int) -> void:
 		if not libre(p, vise):
 			if ch.is_empty() or k >= ch.size() or int(t * 120) % 360 == 0:
 				ch = route(p, vise); k = 0
-			while k < ch.size() - 1 and (p.distance_to(ch[k]) < 1.6 or libre(p, ch[k + 1])):
+			while k < ch.size() - 1 and (p.distance_to(ch[k]) < 1.6 or libre(p, ch[k + 1], 0.4)):
 				k += 1
 			if ch.is_empty():
 				continue
@@ -94,10 +96,10 @@ func vers(d: Drone, r: Vector3) -> void:
 	var dc := wrapf(atan2(-r.x, -r.z) - d.cap, -PI, PI) if Vector2(r.x, r.z).length() > 0.8 else 0.0
 	d.cmd_vue = Vector2(clampf(-dc * 2.6, -1, 1), clampf((asin(clampf(r.normalized().y, -1, 1)) - d.tangage) * 3.0, -1, 1))
 
-func libre(p: Vector3, q: Vector3) -> bool:
+func libre(p: Vector3, q: Vector3, l := 0.3) -> bool:
 	var esp := jeu.drone.get_world_3d().direct_space_state
-	var f := (q - p).cross(Vector3.UP).normalized() * 0.3
-	for o in [Vector3.ZERO, f, -f, Vector3.UP * 0.3, Vector3.DOWN * 0.3]:
+	var f := (q - p).cross(Vector3.UP).normalized() * l
+	for o in [Vector3.ZERO, f, -f, Vector3.UP * l, Vector3.DOWN * l]:
 		if not esp.intersect_ray(PhysicsRayQueryParameters3D.create(p + o * 0.5, q + o, 1)).is_empty():
 			return false
 	return true
@@ -119,7 +121,7 @@ func route(p: Vector3, q: Vector3) -> PackedVector3Array:
 				_g.add_point(_g.get_point_count(), v)
 		for i in _g.get_point_count():
 			for j in range(i + 1, _g.get_point_count()):
-				if _g.get_point_position(i).distance_to(_g.get_point_position(j)) < 9.0 and libre(_g.get_point_position(i), _g.get_point_position(j)):
+				if _g.get_point_position(i).distance_to(_g.get_point_position(j)) < 9.0 and libre(_g.get_point_position(i), _g.get_point_position(j), 0.3):
 					_g.connect_points(i, j)
 	var bouts := []
 	for v in [p, q]:
