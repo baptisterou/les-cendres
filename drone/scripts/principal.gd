@@ -141,6 +141,7 @@ func charge_carte(nom: String, puis: Callable) -> void:
 	drone.ecrase.connect(_sur_crash)
 	drone.revenu.connect(func(): parasite = 0.8)
 	drone.figure_lancee.connect(_sur_flip)
+	drone.retourne.connect(func(): figures.immelmann())
 	Carnet.d.vu["carte"] = nom
 	var i: Dictionary = Donnees.C[nom]
 	sons.change_musique(i.musique, i.ambiance)

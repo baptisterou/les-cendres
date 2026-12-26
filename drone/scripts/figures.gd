@@ -14,7 +14,7 @@ const HORS := ["porte", "Cellule"]     # comptent pour le combo, pas comme figur
 const NOMS := {"flip_avant": "Flip avant", "flip_arriere": "Flip arrière", "flip_droite": "Tonneau droit", "flip_gauche": "Tonneau gauche",
 	"orbite": "Orbite", "vrille": "Vrille", "toupie": "Toupie", "pique": "Piqué", "ressource": "Ressource au ras du sol", "chandelle": "Chandelle",
 	"Rase-mottes": "Rase-mottes", "Lèche-plafond": "Lèche-plafond", "Frôlement": "Frôlement", "aiguille": "Chas d'aiguille", "serre": "Passage serré", "passage": "Passage",
-	"boyau": "Boyau", "derapage": "Dérapage", "looping": "Looping", "tonneau": "Tonneau acro", "dos": "Sur le dos", "vitre": "Bris de vitre", "esquive": "Esquive", "Vitesse folle": "Vitesse folle"}
+	"boyau": "Boyau", "derapage": "Dérapage", "looping": "Looping", "immelmann": "Immelmann", "tonneau": "Tonneau acro", "dos": "Sur le dos", "vitre": "Bris de vitre", "esquive": "Esquive", "Vitesse folle": "Vitesse folle"}
 const NOMBRES := ["", "", "Double ", "Triple ", "Quadruple "]
 const FLIPS := {"avant": "flip avant", "arriere": "flip arrière", "droite": "tonneau droit", "gauche": "tonneau gauche"}
 
@@ -133,6 +133,9 @@ func _vide() -> void:
 	nb_chaine = 0
 	reste = 0.0
 
+func immelmann() -> void:
+	ajoute("Immelmann", 220, "immelmann")
+
 func flip(nom: String) -> void:
 	_flips = _flips + 1 if nom == _flip_nom and _flips > 0 else 1
 	_flip_nom = nom
@@ -166,6 +169,9 @@ func _physics_process(dt: float) -> void:
 	_derapage(dt, v, al)
 	if drone.mode == Drone.ACRO:
 		_acro(dt)
+	elif absf(drone.boucle) > TAU * 0.94:
+		ajoute("Looping avant" if drone.boucle < 0 else "Looping arrière", 300, "looping")
+		drone.boucle = 0.0
 	if al > 25.0:
 		_vite += dt
 		if _vite > 1.6:

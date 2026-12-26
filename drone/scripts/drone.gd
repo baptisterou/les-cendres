@@ -1,20 +1,22 @@
 class_name Drone
 extends CharacterBody3D
-## Le drone : pilotage assisté « Fluide » (on va où on regarde) ou « Acro » (manuel), chocs, aides, caméra.
+## Le drone : la physique vient de Quadri (moteurs, poids, air). En « Assisté », un contrôleur de vol
+## traduit « va où je regarde » en inclinaison et en poussée ; en « Acro », les manches parlent aux moteurs.
 
 signal choc(force: float)
 signal ecrase
 signal revenu
 signal figure_lancee(nom: String)
+signal retourne                       # remis à l'endroit par un demi-tonneau
 
 enum { FLUIDE, ACRO }
 
 const MODELES := {
-	"luciole": {"nom": "Luciole", "vmax": 13.5, "turbo": 23.0, "nerf": 3.4, "tour": 2.7, "rayon": 0.20, "coque": 120.0, "poids": 1.0,
+	"luciole": {"nom": "Luciole", "vmax": 13.5, "turbo": 23.0, "nerf": 4.4, "tour": 2.7, "rayon": 0.20, "coque": 120.0, "masse": 0.65, "force": 7.0, "air": 0.014,
 		"mot": "Souple et solide. Parfaite pour découvrir.", "teinte": Color(0.10, 0.12, 0.13), "led": Color(0.2, 1.0, 0.8), "taille": 1.0},
-	"frelon": {"nom": "Frelon", "vmax": 17.0, "turbo": 30.0, "nerf": 3.0, "tour": 3.0, "rayon": 0.21, "coque": 90.0, "poids": 1.25,
+	"frelon": {"nom": "Frelon", "vmax": 17.0, "turbo": 30.0, "nerf": 3.9, "tour": 3.0, "rayon": 0.21, "coque": 90.0, "masse": 0.74, "force": 9.0, "air": 0.013,
 		"mot": "Une fusée. Il glisse, il hurle, il pardonne moins.", "teinte": Color(0.42, 0.10, 0.05), "led": Color(1.0, 0.55, 0.12), "taille": 1.08},
-	"moustique": {"nom": "Moustique", "vmax": 14.5, "turbo": 24.0, "nerf": 5.2, "tour": 3.5, "rayon": 0.11, "coque": 65.0, "poids": 0.6,
+	"moustique": {"nom": "Moustique", "vmax": 14.5, "turbo": 24.0, "nerf": 6.0, "tour": 3.5, "rayon": 0.11, "coque": 65.0, "masse": 0.19, "force": 8.0, "air": 0.016,
 		"mot": "Minuscule et vif : il passe partout, au moindre choc il souffre.", "teinte": Color(0.13, 0.10, 0.22), "led": Color(0.75, 0.4, 1.0), "taille": 0.6},
 }
 
@@ -63,10 +65,13 @@ var _mort := -1.0
 var _repos := 0.0
 var _nudge := Vector3.ZERO
 var _cam_pos := Vector3.ZERO
-var _tilt := 0.0
+var _demi := 0.0                      # demi-tonneau qui remet la vue à l'endroit
+var boucle := 0.0                     # angle de looping parcouru
 var _coince := 0.0
 var _avant_p := Vector3.ZERO
 var _sortie := Vector3.ZERO
+var quad := Quadri.new()
+var _rafale := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
@@ -88,6 +93,7 @@ func choisis(nom: String) -> void:
 	modele_nom = nom
 	spec = MODELES[nom]
 	_forme.radius = spec.rayon
+	quad.regle(spec)
 	coque = spec.coque
 	if visuel:
 		visuel.queue_free()
@@ -100,6 +106,7 @@ func place(p: Vector3, c: float) -> void:
 	cap = c
 	tangage = 0.0
 	attitude = Quaternion(Vector3.UP, c)
+	quad.remise(c)
 	velocity = Vector3.ZERO
 	taux = Vector2.ZERO
 	roulis = 0.0
@@ -110,6 +117,8 @@ func place(p: Vector3, c: float) -> void:
 	_forme.radius = spec.rayon
 	historique.clear()
 	sains.clear()
+	_demi = 0.0
+	boucle = 0.0
 	coque = spec.coque
 	energie = 100.0
 	visible = true
@@ -134,10 +143,8 @@ func lance_figure(sens: Vector2) -> void:
 	if absf(sens.x) > absf(sens.y) and absf(sens.x) > 0.3:
 		axe = Vector3(0, 0, -signf(sens.x))
 		nom = "droite" if sens.x > 0 else "gauche"
-		velocity += Basis(Vector3.UP, cap).x * signf(sens.x) * 6.5
 	elif sens.y < -0.3:
 		nom = "arriere"
-		velocity += Vector3.UP * 3.0
 	else:
 		axe = Vector3.LEFT
 	if fig_t >= 0.0:
@@ -154,7 +161,7 @@ func _physics_process(dt: float) -> void:
 	_tick += 1
 	if _mort >= 0.0:
 		_mort += dt
-		velocity = velocity * 0.96 + Vector3.DOWN * 14.0 * dt
+		velocity = quad.pas(dt, quad.om * 1.02, 0.0, velocity)      # moteurs coupés : il tombe en tournoyant
 		move_and_collide(velocity * dt)
 		if _mort > 0.75:
 			_ressuscite()
@@ -164,6 +171,9 @@ func _physics_process(dt: float) -> void:
 	invincible = maxf(0.0, invincible - dt)
 	if _tick % 2 == 0:
 		_sonde()
+	quad.sol = pres.b
+	quad.plafond = pres.h
+	_vent()
 	if mode == ACRO:
 		_vole_acro(dt)
 	else:
@@ -186,12 +196,29 @@ func _vole_fluide(dt: float) -> void:
 	var g := 1.45 if glisse else 1.0
 	var allure := velocity.length()
 	taux = taux.lerp(Vector2(-vis.x * t * g, vis.y * t * 0.72), 1.0 - exp(-13.0 * dt))
-	cap = wrapf(cap + taux.x * dt, -PI, PI)
-	tangage = clampf(tangage + taux.y * dt, -1.45, 1.40)
+	# aucune butée : manche tenu, le drone passe la verticale et enchaîne les loopings.
+	# Une fois lancé au-delà de 60°, il tourne plus vite pour boucler franchement.
+	var envers := cos(tangage)
+	cap = wrapf(cap + taux.x * dt * (1.0 if envers > -0.05 else -1.0), -PI, PI)
+	var dt_ := taux.y * dt * (1.0 + 1.3 * smoothstep(0.55, -0.1, envers) * smoothstep(0.35, 0.8, absf(vis.y)))
+	tangage = wrapf(tangage + dt_, -PI, PI)
+	boucle = boucle + dt_ if signf(dt_) == signf(boucle) or absf(dt_) < 0.002 else dt_
+	if absf(vis.y) < 0.05 and absf(tangage) < 0.5:
+		boucle = 0.0
 	# l'horizon revient doucement quand on lâche
 	_repos = 0.0 if absf(vis.y) > 0.05 else _repos + dt
 	if _repos > 0.7 and absf(tangage) < 0.55 and cmd_va.y > 0.1:
 		tangage *= exp(-0.9 * dt)
+	if _repos > 0.30 and absf(tangage) > 1.45:      # manche lâché tête en bas : un drone ne tient pas sur le dos
+		if absf(tangage) < 2.2:
+			tangage = move_toward(tangage, signf(tangage) * 1.40, 3.0 * dt)
+		else:
+			tangage = signf(tangage) * PI - tangage
+			cap = wrapf(cap + PI, -PI, PI)
+			_demi = PI
+			boucle = 0.0
+			retourne.emit()
+	_demi = move_toward(_demi, 0.0, dt * (2.0 + _demi * 3.0))
 	var b := Basis(Vector3.UP, cap)
 	var dir := avant()
 	turbo_actif = cmd_turbo and (energie > 1.0 or turbo_gratuit) and cmd_va.y > -0.2
@@ -209,20 +236,61 @@ func _vole_fluide(dt: float) -> void:
 		veut += _aide(dir, allure)
 	var k: float = spec.nerf * (1.5 if turbo_actif else 1.0)
 	if va.length() < 0.08:
-		k *= 0.72
+		k *= 0.85
 	if glisse:
 		k *= 0.20
-	var a: Vector3 = (veut - velocity) * k
-	velocity += a.limit_length(62.0 if turbo_actif else 44.0) * dt
-	var lat := b.x.dot(velocity)
-	var vise := taux.x * clampf(allure / 14.0, 0.0, 1.3) * 0.26 - va.x * 0.26 - lat * (0.018 if glisse else 0.004)
-	roulis = lerpf(roulis, vise, 1.0 - exp(-8.0 * dt))
-	_tilt = lerpf(_tilt, -clampf(allure / 24.0, 0.0, 1.0) * 0.55 * signf(cmd_va.y + 0.01), 1.0 - exp(-6.0 * dt))
+	if fig_t >= 0.0:      # une figure emmène le drone de son côté
+		veut += b.x * -fig_axe.z * 6.5 + (Vector3.UP * 3.5 if fig_axe == Vector3.RIGHT else Vector3.ZERO)
+	_assiste(dt, veut, k, b)
+	# la caméra stabilisée ne rend qu'une partie de l'inclinaison réelle
+	var penche := asin(clampf((Basis(quad.corps) * rotation_figure().inverse()).y.dot(b.x), -1.0, 1.0))
+	roulis = lerpf(roulis, -penche * 0.30, 1.0 - exp(-16.0 * dt))
 	if fig_t >= 0.0:
 		fig_t += dt / fig_duree
 		if fig_t >= float(fig_nb):
 			fig_t = -1.0
 	attitude = Quaternion(b)
+
+## Contrôleur de vol : de la vitesse voulue à une force, puis à une inclinaison et une poussée.
+func _assiste(dt: float, veut: Vector3, k: float, b: Basis) -> void:
+	quad.surtension = 1.35 if turbo_actif else 1.0
+	var mx := quad.pousse_max()
+	var a := (veut - velocity) * k
+	if glisse:
+		a.y = (veut.y - velocity.y) * spec.nerf
+	var f := a.limit_length(mx * 0.86) + Vector3.UP * Quadri.G + quad.trainee(velocity)
+	# presque pas de force voulue (chute libre) : on garde l'assiette au lieu de tourner sur place
+	var h := quad.haut() if fig_t < 0.0 else Basis(quad.corps * rotation_figure().get_rotation_quaternion().inverse()).y
+	var u := (f + h * maxf(0.0, 4.0 - f.length())).normalized()
+	# jamais plus loin que 115° : piquer moteurs à fond, oui ; se retourner tout seul, non
+	var an := Vector3.UP.angle_to(u)
+	if an > 2.0:
+		u = Vector3.UP.slerp(u, 2.0 / an).normalized() if an < 3.1 else -b.z
+	# dans un looping, le drone boucle pour de vrai : son dos regarde le centre de la boucle
+	var w := smoothstep(1.25, 1.65, absf(tangage))
+	if w > 0.0:
+		var vh := (Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, tangage - 0.35)).y
+		u = (u * (1.0 - w) + vh * w).normalized()
+	var x := b.x - u * b.x.dot(u)
+	if x.length() < 0.15:
+		x = (-b.z).cross(u)
+	x = x.normalized()
+	var cible := Basis(x, u, x.cross(u)).get_rotation_quaternion()
+	var taux_v := quad.vers(cible * rotation_figure().get_rotation_quaternion())
+	var up := quad.haut()
+	var pousse := maxf(0.0, f.dot(up))
+	if fig_t >= 0.0:
+		var d := 6.0 * fposmod(fig_t, 1.0) * (1.0 - fposmod(fig_t, 1.0)) if fig_nb == 1 else 1.0
+		taux_v += fig_axe * d * TAU / fig_duree
+		if up.y > 0.25:      # on pousse avant et après le tour, moteurs coupés sur le dos
+			pousse = maxf(pousse, Quadri.G * 2.6)
+	velocity = quad.pas(dt, taux_v, minf(pousse, mx), velocity)
+
+## Dehors, l'air bouge un peu ; dedans, non.
+func _vent() -> void:
+	_rafale = lerpf(_rafale, 1.0 if pres.h > 8.0 else 0.0, 0.01)
+	var t := _tick / 120.0
+	quad.air = Vector3(sin(t * 0.31) + 0.6 * sin(t * 1.13 + 2.0), 0.3 * sin(t * 0.7), cos(t * 0.23) + 0.5 * sin(t * 0.97)) * 1.3 * _rafale
 
 ## Rayons en cône devant le drone : on glisse tout seul vers l'ouverture.
 func _aide(dir: Vector3, allure: float) -> Vector3:
@@ -253,16 +321,20 @@ func _vole_acro(dt: float) -> void:
 	var r := Vector3(-cmd_vue.y, -cmd_va.x * 0.6, -cmd_vue.x)
 	var ex := Vector3(signf(r.x) * r.x * r.x * 0.6 + r.x * 0.4, r.y, signf(r.z) * r.z * r.z * 0.6 + r.z * 0.4)
 	taux = Vector2(ex.y * t, ex.x * t)
-	attitude = (attitude * Quaternion(Vector3.RIGHT, ex.x * t * dt) * Quaternion(Vector3.UP, ex.y * t * dt) * Quaternion(Vector3.BACK, ex.z * t * dt)).normalized()
 	turbo_actif = cmd_turbo and (energie > 1.0 or turbo_gratuit)
 	if turbo_actif and not turbo_gratuit:
 		energie = maxf(0.0, energie - 26.0 * dt)
 	else:
 		energie = minf(100.0, energie + 4.0 * dt)
 	var gaz := clampf(0.5 + cmd_va.y * 0.5, 0.0, 1.0)
-	var pous := gaz * 2.0 * 9.8 * (1.0 if gaz <= 0.5 else 1.0 + (gaz - 0.5) * 1.9) * (1.7 if turbo_actif else 1.0)
-	velocity += (Basis(attitude).y * pous + Vector3.DOWN * 9.8) * dt
-	velocity -= velocity * (0.28 + velocity.length() * 0.012) * dt
+	quad.surtension = 1.35 if turbo_actif else 1.0
+	# manche au milieu : la poussée porte juste le poids ; en haut, tout ce que les moteurs ont
+	var mx := quad.pousse_max()
+	var pous := gaz * 2.0 * Quadri.G if gaz <= 0.5 else lerpf(Quadri.G, mx * 0.8, pow((gaz - 0.5) * 2.0, 1.6))
+	if turbo_actif:
+		pous = maxf(pous, mx * 0.7)
+	velocity = quad.pas(dt, ex * t, pous, velocity)
+	attitude = quad.corps
 	var e := Basis(attitude).get_euler()
 	cap = e.y
 	tangage = e.x
@@ -301,7 +373,7 @@ func _avance(dt: float) -> void:
 ## Pris dans une fente plus étroite que lui, le drone rétrécit et recule vers le dernier endroit libre.
 func _decoince(dt: float) -> void:
 	var p := global_position
-	if _forme.radius < spec.rayon:
+	if _forme.radius < spec.rayon * 0.9:      # marge : le rayon est stocké en simple précision
 		velocity = (_sortie - p).limit_length(1.0) * 6.0
 		_coince -= dt
 		var q := PhysicsShapeQueryParameters3D.new()
@@ -336,6 +408,7 @@ func _heurte(vn: float, _n: Vector3) -> void:
 	coque -= maxf(0.0, vn - 3.0) * 4.2
 	invincible = 0.22
 	fig_t = -1.0
+	quad.bouscule(_n, velocity.normalized(), minf(16.0, vn * 1.3))
 	choc.emit(vn)
 	if coque <= 0.0 or vn > 17.5:
 		detruis()
@@ -346,6 +419,7 @@ func detruis() -> void:
 	_mort = 0.0
 	secousse = 1.0
 	velocity *= 0.4
+	quad.om += Vector3(randf_range(-14, 14), randf_range(-6, 6), randf_range(-14, 14))
 	ecrase.emit()
 
 func _ressuscite() -> void:
@@ -396,18 +470,17 @@ func _process(dt: float) -> void:
 	var p := get_global_transform_interpolated().origin
 	var allure := velocity.length()
 	secousse = maxf(0.0, secousse - dt * 2.2)
-	tours = lerpf(tours, clampf(0.30 + allure / 34.0 + (0.25 if turbo_actif else 0.0) + cmd_vue.length() * 0.08, 0.0, 1.2) if vivant() and not fige else (0.22 if vivant() else 0.0), 1.0 - exp(-7.0 * dt))
+	tours = lerpf(tours, clampf(0.26 + sqrt(quad.regime()) * 1.05 + (0.15 if turbo_actif else 0.0), 0.0, 1.25) if vivant() and not fige else (0.22 if vivant() else 0.0), 1.0 - exp(-7.0 * dt))
 	var vue: Basis
 	if mode == ACRO:
 		vue = Basis(attitude) * Basis(Vector3.RIGHT, 0.42)
-		visuel.global_basis = Basis(attitude)
 	else:
 		vue = Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, tangage)
 		var f := rotation_figure()
-		visuel.global_basis = Basis(Vector3.UP, cap) * Basis(Vector3.RIGHT, tangage * 0.35 + _tilt) * Basis(Vector3.BACK, roulis * 1.7) * f
-		vue = vue * Basis(Vector3.BACK, roulis * (0.72 if roulis_camera else 0.0))
+		vue = vue * Basis(Vector3.BACK, roulis * (0.72 if roulis_camera else 0.0) + _demi)
 		if not vue_poursuite and roulis_camera:
 			vue = vue * f
+	visuel.global_basis = Basis(quad.avant_.slerp(quad.corps, Engine.get_physics_interpolation_fraction())).scaled(Vector3.ONE * spec.taille)
 	visuel.tourne(tours, dt)
 	visuel.position = Vector3.ZERO
 	var tr := secousse * secousse

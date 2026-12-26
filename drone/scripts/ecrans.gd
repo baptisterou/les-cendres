@@ -285,7 +285,7 @@ func hangar() -> void:
 		var d := Dessin.new()
 		d.f = func(k: Control):
 			var y := 0.0
-			for q in [["VITESSE", s.turbo / 31.0], ["AGILITÉ", (s.nerf * s.tour) / 19.0], ["COQUE", s.coque / 125.0]]:
+			for q in [["VITESSE", s.turbo / 31.0], ["AGILITÉ", (s.nerf * s.tour) / 22.0], ["COQUE", s.coque / 125.0]]:
 				k.draw_string(Style.demi, Vector2(0, y + 9), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.6))
 				k.draw_rect(Rect2(100, y - 3, w - 150, 9), Color(1, 1, 1, 0.12))
 				k.draw_rect(Rect2(100, y - 3, (w - 150) * q[1], 9), s.led)
@@ -311,13 +311,13 @@ func figures() -> void:
 	_mets(tot, _larg() - _marge() - 420, 44, 420, 60)
 	tot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var m := _marge()
-	var w := (_larg() - m * 2 - 48) / 4.0
+	var w := (_larg() - m * 2 - 64) / 5.0
 	var i := 0
 	for k in Figures.NOMS:
 		var c: int = Carnet.d.totaux.get(k, 0)
 		var p := Panel.new()
 		p.add_theme_stylebox_override("panel", Style.panneau(Color(0.03, 0.04, 0.05, 0.8), Color(Style.VERT, 0.45) if c > 0 else Color(1, 1, 1, 0.08)))
-		_mets(p, m + (i % 4) * (w + 16), 142 + (i / 4) * 90, w, 78)
+		_mets(p, m + (i % 5) * (w + 16), 142 + (i / 5) * 90, w, 78)
 		_mets(Style.texte(Figures.NOMS[k], 28, Style.BLANC if c > 0 else Color(1, 1, 1, 0.45)), 18, 20, 0, 0, p)
 		var l := Style.texte("×%d" % c if c > 0 else "·", 34, Style.VERT if c > 0 else Color(1, 1, 1, 0.25), Style.gras)
 		_mets(l, w - 118, 17, 100, 44, p)
@@ -333,7 +333,7 @@ func reglages(f: Callable) -> void:
 	var m := _marge()
 	var w := (_larg() - m * 2 - 40) / 2.0
 	var l := [
-		["Pilotage", "mode", ["Fluide", "Acro (expert)"], "Fluide : le drone va où tu regardes. Acro : tout à la main."],
+		["Pilotage", "mode", ["Assisté", "Acro (expert)"], "Même drone. Assisté : il va où tu regardes. Acro : tout à la main."],
 		["Vue", "vue", ["Embarquée", "Poursuite"], ""],
 		["Image", "qualite", ["Fluide", "Auto", "Maximum"], ""],
 		["Sensibilité", "sens", [0.7, 0.85, 1.0, 1.2, 1.4], ""],

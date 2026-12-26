@@ -47,6 +47,10 @@ func suite() -> void:
 	var cadence := float(a[5]) if a.size() > 5 else 0.0
 	var prochain := 0.0
 	var flip := 4.0
+	var mieux := 0
+	var stagne := 0.0
+	var recul := -1
+	var recul_t := 0.0
 	while fini.is_empty() and jeu.partie.temps < duree:
 		await physics_frame
 		var d := jeu.drone
@@ -68,6 +72,22 @@ func suite() -> void:
 		if k >= ch.size() - 3 and int(a[1]) != Partie.COURSE:
 			ch.reverse()
 			k = 0
+			mieux = 0
+		if k > mieux:
+			mieux = k; stagne = 0.0
+		stagne += 1.0 / 120.0
+		if stagne > 3.0 and recul < 0:      # il a raté l'ouverture : il revient au point visible le plus en arrière
+			stagne = 0.0
+			for i in range(maxi(0, k - 25), k + 1):
+				if libre(d.get_world_3d().direct_space_state, p, ch[i]):
+					recul = i; recul_t = 0.0
+					break
+		if recul >= 0:
+			recul_t += 1.0 / 120.0
+			k = recul
+			if p.distance_to(ch[recul]) < 0.6 or recul_t > 4.0:
+				recul = -1
+				mieux = k; stagne = 0.0
 		var av := 3 + int(d.velocity.length() * 0.22)
 		var sens := 1
 		var bout := ch.size() - 1
@@ -80,6 +100,8 @@ func suite() -> void:
 		while av > 1 and not libre(esp, p, ch[clampi(k + av * sens, 0, ch.size() - 1)]):
 			av -= 1
 		var but := ch[mini(bout, k + av) if sens > 0 else maxi(bout, k - av)]
+		if recul >= 0:
+			but = ch[recul]
 		var r := but - p
 		var cap := atan2(-r.x, -r.z)
 		var tg := asin(clampf(r.normalized().y, -1, 1))
@@ -90,7 +112,9 @@ func suite() -> void:
 		var loin := ch[mini(ch.size() - 1, k + av + 7)]
 		var droit := (loin - but).normalized().dot(r.normalized())
 		d.cmd_va = Vector2(0, clampf(align * (0.25 + 0.75 * droit), 0.12, 1.0))
-		if sens < 0 or d.velocity.length() < 2.5:   # coincé : on se dégage en crabe
+		if absf(tg) > 0.9:      # dans un puits, on se recentre en crabe
+			d.cmd_va.x = clampf(r.dot(Basis(Vector3.UP, d.cap).x) * 0.8, -0.6, 0.6)
+		if recul >= 0 or sens < 0 or d.velocity.length() < 2.5:   # coincé : on se dégage en crabe
 			var bs := Basis(Vector3.UP, d.cap)
 			d.cmd_va = Vector2(clampf(r.normalized().dot(bs.x) * 1.4, -1, 1), clampf(r.normalized().dot(d.avant()), -1, 1) * 0.6)
 		if d.velocity.length() < 0.6:
