@@ -11,6 +11,7 @@ var drone: Drone
 var figures: Figures
 var partie: Partie
 var sons: Sons
+var robot := false
 var viseur: Viseur
 var ecrans: Ecrans
 var env: WorldEnvironment
@@ -64,9 +65,10 @@ func _ready() -> void:
 	bp.pressed.connect(func(): pause(true))
 	viseur.add_child(bp)
 	bp.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	bp.position = Vector2(-104, 20)
-	bp.size = Vector2(76, 62)
-	bp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	bp.offset_left = -112
+	bp.offset_right = -36
+	bp.offset_top = 18
+	bp.offset_bottom = 80
 	var ce := CanvasLayer.new()
 	ce.layer = 3
 	add_child(ce)
@@ -162,6 +164,7 @@ func _fais_poussieres() -> void:
 	m.shader = load("res://shaders/poussiere.gdshader")
 	carte.regle(m)
 	m.set_shader_parameter("neige", carte.infos.get("chute", 0.0))
+	m.set_shader_parameter("pluie", carte.infos.get("pluie", 0.0))
 	m.set_shader_parameter("taille", carte.infos.get("grain_poussiere", 0.010))
 	_poussieres.material_override = m
 	_poussieres.custom_aabb = AABB(Vector3.ONE * -9999, Vector3.ONE * 19999)
@@ -322,7 +325,7 @@ func _sur_crash() -> void:
 func _process(dt: float) -> void:
 	var tps := Time.get_ticks_msec() * 0.001
 	if etat == VOL and drone:
-		if not Carnet.muet: viseur.commandes()
+		if not robot: viseur.commandes()
 		if partie:
 			for a in _aides:
 				if a[0] >= 0.0 and partie.temps > a[0]:
@@ -378,7 +381,7 @@ func _camera_menu(dt: float) -> void:
 	_t_menu += dt * 2.3
 	var ch: PackedVector3Array = l[0].chemin
 	var n := ch.size() - 12
-	var k := pingpong(_t_menu + 14.0, n - 1.0)
+	var k := pingpong(_t_menu + n * 0.3, n - 1.0)
 	var i := int(k)
 	var p := ch[i].lerp(ch[i + 1], k - i)
 	var a := (ch[i + 9] - p).normalized()

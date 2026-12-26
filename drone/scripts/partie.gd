@@ -30,6 +30,7 @@ var defi_attente := 6.0
 var defis_reussis := 0
 var portes: Array = []
 var porte := 0
+var manquees := 0
 var chemin := PackedVector3Array()
 var vitres: Array[Vitre] = []
 var nb_vitres := 0
@@ -54,7 +55,7 @@ var _mat_lueur := {}
 
 func prepare() -> void:
 	infos = Donnees.C[nom]
-	portes.clear(); _noeuds_portes.clear(); porte = 0
+	portes.clear(); _noeuds_portes.clear(); porte = 0; manquees = 0
 	temps = 0.0; batterie = DUREE_SESSION; terminee = false; lancee = false; compte = 3.0
 	nb_vitres = 0; passages_faits.clear(); nouveaux_passages.clear(); reussis.clear()
 	defi = {}; defi_attente = 7.0; defis_reussis = 0
@@ -306,7 +307,7 @@ func _ramasse(dt: float, p: Vector3) -> void:
 			n.visible = false
 			batterie = minf(DUREE_SESSION, batterie + 6.0)
 			drone.energie = minf(100.0, drone.energie + 35.0)
-			figures.ajoute("Cellule", 60)
+			figures.ajoute("Cellule", 60, "Cellule")
 			sons.joue("cellule", 0.8, 1.0 + minf(0.5, figures.mult * 0.03))
 
 func _passages(p: Vector3) -> void:
@@ -499,6 +500,26 @@ func _course(dt: float, p: Vector3) -> void:
 			_maj_portes()
 			if porte == portes.size():
 				termine()
+		elif porte < portes.size() - 1 and _depasse(p, g):
+			porte += 1      # manquée : on ne fait jamais demi-tour, mais ça coûte
+			manquees += 1
+			temps += 2.0
+			message.emit("+2 s", "porte manquée", 0.9)
+			sons.joue("perdu", 0.5, 1.3)
+			_maj_portes()
+
+## Vrai quand le drone suit déjà le chemin nettement après cette porte.
+func _depasse(p: Vector3, g: Dictionary) -> bool:
+	if (p - g.p).dot(g.d) < 1.0 and p.distance_to(g.p) < 7.0:
+		return false
+	var a: int = g.i
+	var m := 3.2 * 3.2
+	var k := -1
+	for i in range(maxi(0, a - 10), mini(chemin.size(), a + 24)):
+		var d := chemin[i].distance_squared_to(p)
+		if d < m:
+			m = d; k = i
+	return k > a + 5
 
 func porte_suivante() -> Dictionary:
 	return portes[porte] if porte < portes.size() else {}
@@ -548,6 +569,18 @@ func termine(gagne := true) -> void:
 			b.record = temps > av
 			if b.record:
 				Carnet.d.traque[nom] = temps
+	b.liste = []
+	for c in figures.bilan:
+		if Figures.NOMS.has(c):
+			b.liste.append([Figures.NOMS[c], figures.bilan[c]])
+			Carnet.d.totaux[c] = Carnet.d.totaux.get(c, 0) + figures.bilan[c]
+	var ps := 0
+	for c in figures.bilan:
+		if c.begins_with("passage_"):
+			ps += figures.bilan[c]
+	if ps > 0:
+		b.liste.append(["Passages secrets", ps])
+	b.liste.sort_custom(func(x, y): return x[1] > y[1])
 	Carnet.sauve()
 	finie.emit(b)
 

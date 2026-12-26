@@ -22,7 +22,7 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 a = t.rgb * teinte.rgb;
 	vec3 c = a * (lum + lampes_mobiles(wp, wn * sign(dot(wn, v)), v, 0.3));
-	c = mix(c, t.rgb * jour * 9.0, step(0.01, jour));
+	c = mix(c, t.rgb * teinte.rgb * jour * 9.0, step(0.01, jour));
 	ALBEDO = avec_brume(c, wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy) * g_expo;
 	ALPHA = t.a * teinte.a;
 }

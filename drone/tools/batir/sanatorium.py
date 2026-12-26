@@ -79,7 +79,7 @@ def batir():
     serre(M, mods)
     parc(M, mods)
     jeu(M)
-    amb = dict(nom="sanatorium", titre="Les Hauts-Sapins", soleil=[.52, .50, .69], couleur_soleil=[5.0, 4.0, 2.8], zenith=[.30, .47, .74], horizon=[.98, .86, .68],
+    amb = dict(nom="sanatorium", clarte=1.12, titre="Les Hauts-Sapins", soleil=[.52, .50, .69], couleur_soleil=[5.0, 4.0, 2.8], zenith=[.30, .47, .74], horizon=[.98, .86, .68],
                sol=[.16, .15, .10], lueur=[1.4, .95, .55], douceur=.014, vol_min=[-128, -8.4, -96], vol_max=[128, 50.4, 96], vol_pas=1.05, vis_pas=8.4, vis_rayons=26000,
                bloc=[16, 4.2, 16], coeur=[[-110, -80], [110, 80]], brume=[.014, 3.0], limite=[[-150, -8, -125], [150, 85, 125]])
     amb["vol_max"] = [-128 + 1.05 * 244, -8.4 + 1.05 * 56, -96 + 1.05 * 184]

@@ -17,7 +17,7 @@ void fragment() {
 	float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
 	float r2 = dot(c, c);
 	float k = courbure + choc * 0.18;
-	uv = 0.5 + c * (1.0 - k * 0.5 + k * r2 * 2.0) ;
+	uv = 0.5 + c * (1.0 - k + k * r2 * 2.0) ;
 	if (parasite > 0.01) {
 		float l = floor(uv.y * 90.0);
 		float b = step(1.0 - parasite * 0.35, h(vec2(l, floor(t * 24.0))));

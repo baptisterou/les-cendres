@@ -48,7 +48,10 @@ func aide(t: String, d := 6.0) -> void:
 	_aide = t
 	_aide_t = d
 
-func figure(nom: String, pts: int, grande: bool, _c := "") -> void:
+func figure(nom: String, pts: int, grande: bool, c := "") -> void:
+	_mult_t = 0.0
+	if c in Figures.HORS:
+		return
 	_noms.append([nom, pts, 0.0, grande])
 	if _noms.size() > 5:
 		_noms.pop_front()
@@ -275,6 +278,8 @@ func _combo(s: Vector2, m: float, tps: float) -> void:
 		t(Vector2(x, y), "x%d" % figures.mult, int(84 * e), co, 2, Style.gras)
 		t(Vector2(x, y + 40), Donnees.nombre(figures.points), 38, Style.BLANC, 2, Style.gras)
 		barre(Vector2(x - 190, y + 54), 190, 6, figures.reste / Figures.DUREE, co)
+	if figures.nb_figures > 0:
+		t(Vector2(x, y + 92 if figures.mult > 0 else 160.0), "%d figure%s" % [figures.nb_figures, "s" if figures.nb_figures > 1 else ""], 28, Color(1, 1, 1, 0.8), 2)
 	# jauge de flow
 	var f := figures.flow / 100.0
 	barre(Vector2(x - 190, 104), 190, 12, f, Style.VERT if not figures.en_flow else Color.from_hsv(fmod(tps * 0.7, 1.0), 0.55, 1.0))

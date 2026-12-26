@@ -64,7 +64,7 @@ func _marge() -> float:
 
 func retour() -> void:
 	match _nom:
-		"cartes", "hangar", "reglages": titre()
+		"cartes", "hangar", "figures", "reglages": titre()
 		"modes": cartes()
 		"bilan": _quitte(func(): modes(_carte_choisie))
 
@@ -92,7 +92,10 @@ func titre() -> void:
 	_mets(h, m + 354, 492, 200, 104)
 	var r := Style.bouton("RÉGLAGES", 36)
 	_clic(r, func(): reglages(titre))
-	_mets(r, m + 574, 492, 220, 104)
+	_mets(r, m + 774, 492, 230, 104)
+	var fi := Style.bouton("FIGURES", 36)
+	_clic(fi, figures)
+	_mets(fi, m + 564, 492, 200, 104)
 	_etoiles(_larg() - m, 40)
 	_mets(Style.texte("version " + str(ProjectSettings.get_setting("application/config/version")), 20, Color(1, 1, 1, 0.4)), m, 660)
 
@@ -296,6 +299,31 @@ func hangar() -> void:
 			hangar())
 		_mets(b, 24, 456, w - 48, 62, p)
 
+# ------------------------------------------------------------ carnet de figures
+func figures() -> void:
+	jeu.etat = Principal.MENU
+	_neuve("figures", 0.92)
+	var n := 0
+	for k in Carnet.d.totaux:
+		n += Carnet.d.totaux[k]
+	_barre_haut("CARNET DE FIGURES", titre)
+	var tot := Style.texte("%s réussies" % Donnees.nombre(n), 40, Style.VERT, Style.gras)
+	_mets(tot, _larg() - _marge() - 420, 44, 420, 60)
+	tot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var m := _marge()
+	var w := (_larg() - m * 2 - 48) / 4.0
+	var i := 0
+	for k in Figures.NOMS:
+		var c: int = Carnet.d.totaux.get(k, 0)
+		var p := Panel.new()
+		p.add_theme_stylebox_override("panel", Style.panneau(Color(0.03, 0.04, 0.05, 0.8), Color(Style.VERT, 0.45) if c > 0 else Color(1, 1, 1, 0.08)))
+		_mets(p, m + (i % 4) * (w + 16), 142 + (i / 4) * 90, w, 78)
+		_mets(Style.texte(Figures.NOMS[k], 28, Style.BLANC if c > 0 else Color(1, 1, 1, 0.45)), 18, 20, 0, 0, p)
+		var l := Style.texte("×%d" % c if c > 0 else "·", 34, Style.VERT if c > 0 else Color(1, 1, 1, 0.25), Style.gras)
+		_mets(l, w - 118, 17, 100, 44, p)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		i += 1
+
 # ------------------------------------------------------------ réglages
 func reglages(f: Callable) -> void:
 	_neuve("reglages", 0.92)
@@ -391,11 +419,11 @@ func bilan(b: Dictionary) -> void:
 		_mets(Style.texte("NOUVEAU RECORD", 40, Style.VERT, Style.gras), m, 258)
 	elif b.get("ancien", 0) > 0:
 		_mets(Style.texte("record : " + (Donnees.nombre(b.ancien) if b.genre == Partie.SESSION else Donnees.temps(b.ancien)), 32, Color(1, 1, 1, 0.6)), m, 262)
-	var x := m + 760.0
+	var x := m + 640.0
 	var y := 60.0
-	for l in [["Meilleur combo", Donnees.nombre(b.combo)], ["Plus longue chaîne", "%d figures" % b.chaine], ["Figures", str(b.figures)], ["Score", Donnees.nombre(b.score)]]:
+	for l in [["Meilleur combo", Donnees.nombre(b.combo)], ["Plus longue chaîne", "%d d'affilée" % b.chaine], ["Figures", str(b.figures)], ["Score", Donnees.nombre(b.score)]]:
 		_mets(Style.texte(l[0], 30, Color(1, 1, 1, 0.6), Style.fin), x, y)
-		_mets(Style.texte(l[1], 36, Style.BLANC, Style.gras), x + 290, y - 4)
+		_mets(Style.texte(l[1], 36, Style.BLANC, Style.gras), x + 270, y - 4)
 		y += 48.0
 	if b.genre == Partie.COURSE and b.gagne:
 		var md: int = b.medaille
@@ -416,6 +444,15 @@ func bilan(b: Dictionary) -> void:
 	for n in b.passages:
 		_mets(Style.texte("Passage secret : " + n, 30, Style.VERT), x + 42, y - 4)
 		y += 42.0
+	var li: Array = b.get("liste", [])
+	if li.size() > 0:       # le détail des figures, comptées une à une
+		var fx := m + 1130.0
+		_mets(Style.texte("TES FIGURES", 30, Style.VERT, Style.gras), fx, 58)
+		for q in mini(li.size(), 11):
+			_mets(Style.texte(li[q][0], 27, Color(1, 1, 1, 0.8), Style.fin), fx, 102 + q * 36)
+			var nb := Style.texte("×%d" % li[q][1], 29, Style.BLANC, Style.gras)
+			_mets(nb, fx + 250, 100 + q * 36, 70, 34)
+			nb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var r := Style.bouton("REVOLER", 56, Style.VERT, true)
 	_clic(r, func(): jeu.relance())
 	_mets(r, m, 540, 380, 116)

@@ -39,7 +39,7 @@ vec3 lampes_mobiles(vec3 wp, vec3 n, vec3 v, float brillant) {
 	float nl = max(dot(n, l), 0.0);
 	float s = pow(max(dot(n, normalize(l + v)), 0.0), 40.0) * brillant;
 	vec3 r = g_phare.rgb * cone * (nl + s * 2.0) / (1.0 + d * d * 0.022);
-	r += vec3(0.046, 0.050, 0.055) / g_expo;   // jamais de noir complet : on doit pouvoir piloter
+	r += vec3(0.115, 0.132, 0.150) * (0.35 + 0.65 * abs(dot(n, v))) / g_expo;   // jamais de noir complet : on doit pouvoir piloter
 	vec3 b = g_balise_pos - wp;
 	float e = length(b);
 	float f = clamp(1.0 - e / g_balise.w, 0.0, 1.0);

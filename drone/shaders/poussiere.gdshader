@@ -6,6 +6,7 @@ uniform vec3 vitesse = vec3(0.0);
 uniform float boite = 14.0;
 uniform float taille = 0.010;
 uniform float neige = 0.0;
+uniform float pluie = 0.0;   // seulement là où le ciel est ouvert
 varying float ec;
 varying vec3 li;
 
@@ -14,6 +15,7 @@ void vertex() {
 	float t = g_temps;
 	vec3 der = vec3(sin(t * 0.31 + g.x * 40.0), sin(t * 0.23 + g.y * 50.0) * 0.6, cos(t * 0.27 + g.z * 45.0)) * 0.45;
 	der.y -= neige * t * (0.5 + g.x * 0.5);
+	der.y -= pluie * t * (8.0 + g.x * 3.0);
 	vec3 p = g * boite + der;
 	p = mod(p - CAMERA_POSITION_WORLD + boite * 0.5, boite) - boite * 0.5 + CAMERA_POSITION_WORLD;
 	vec3 dd = p - g_drone.xyz;
@@ -27,7 +29,9 @@ void vertex() {
 	float dl = length(l);
 	li += g_phare.rgb * smoothstep(g_phare.w, 1.0, dot(l / dl, g_phare_dir)) * 2.5 / (1.0 + dl * dl * 0.3);
 	ec = smoothstep(0.15, 0.6, d) * smoothstep(boite * 0.5, boite * 0.3, d) * (0.4 + 0.6 * g.y);
-	vec3 vv = (VIEW_MATRIX * vec4(vitesse, 0.0)).xyz * 0.016;
+	ec *= mix(1.0, smoothstep(0.15, 0.6, v.a) * 0.8, pluie);
+	li = mix(li, li * 0.8 + v.rgb * 1.2 + 0.03, pluie);
+	vec3 vv = (VIEW_MATRIX * vec4(vitesse + vec3(0.0, 14.0 * pluie, 0.0), 0.0)).xyz * 0.016;
 	vec3 c = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	float s = taille * (0.6 + 0.9 * g.z);
 	vec2 dir = length(vv.xy) > 1e-4 ? normalize(vv.xy) : vec2(1.0, 0.0);

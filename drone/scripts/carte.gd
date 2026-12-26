@@ -72,7 +72,56 @@ func charge(nom: String) -> void:
 	_fais_ciel()
 	for e in infos.eaux:
 		_fais_eau(e, vol)
+	_fais_lumieres(vol)
 	prete.emit()
+
+## Ce qui brille : néons, ampoules, feux rouges et fenêtres, groupés par cases de 40 m pour n'afficher que le voisinage.
+func _fais_lumieres(vol: Texture3D) -> void:
+	var mat := _matiere("lumineux", vol)
+	var tube := CylinderMesh.new()
+	tube.top_radius = 1.0; tube.bottom_radius = 1.0; tube.height = 1.0; tube.radial_segments = 8; tube.rings = 1
+	var bulle := SphereMesh.new()
+	bulle.radius = 1.0; bulle.height = 2.0; bulle.radial_segments = 10; bulle.rings = 5
+	var plan := QuadMesh.new()
+	var tas := {}   # [forme, case] -> [[transform, couleur]]
+	var r: Dictionary = infos.get("reperes", {})
+	for q in r.get("neons", []):
+		var a := v3(q.p)
+		var b := v3(q.b)
+		var y := (b - a).normalized()
+		var x := y.cross(Vector3.UP if absf(y.y) < 0.9 else Vector3.RIGHT).normalized()
+		_range(tas, 0, Transform3D(Basis(x * q.r, b - a, x.cross(y) * q.r), (a + b) * 0.5), Color(q.c[0], q.c[1], q.c[2]) * 1.1)
+	for q in r.get("veilleuses", []):
+		_range(tas, 1, Transform3D(Basis().scaled(Vector3.ONE * 0.13), v3(q.p) + Vector3.DOWN * 0.06), Color(3.4, 2.4, 1.3))
+	for q in r.get("feux", []):
+		_range(tas, 1, Transform3D(Basis().scaled(Vector3.ONE * 0.24), v3(q.p)), Color(5.0, 0.4, 0.25))
+	for q in r.get("fenetres", []):
+		_range(tas, 2, Transform3D(Basis.looking_at(-v3(q.n)) * Basis.from_scale(Vector3(q.l, q.h, 1)), v3(q.p)), Color(q.c[0], q.c[1], q.c[2]))
+	for cle in tas:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = [tube, bulle, plan][cle[0]]
+		mm.instance_count = tas[cle].size()
+		for i in tas[cle].size():
+			mm.set_instance_transform(i, tas[cle][i][0])
+			var c: Color = tas[cle][i][1]
+			c.a = randf() if cle[0] == 0 else 0.05
+			mm.set_instance_custom_data(i, c)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if cle[0] != 2:
+			mi.visibility_range_end = 170.0
+		add_child(mi)
+
+func _range(tas: Dictionary, forme: int, t: Transform3D, c: Color) -> void:
+	var g := 40.0 if forme != 2 else 160.0
+	var cle := [forme, Vector3i((t.origin / g).floor())]
+	if not tas.has(cle):
+		tas[cle] = []
+	tas[cle].append([t, c])
 
 func _matiere(nom: String, vol: Texture3D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()

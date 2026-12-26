@@ -1,5 +1,7 @@
 extends SceneTree
 ## Joue tout seul : godot -s tools/essai.gd -- --essai carte genre course durée dossier [captures/s] [poursuite] [hud=0]
+const FAUX := {"genre": 0, "score": 123450, "temps": 150.0, "combo": 45200, "chaine": 23, "figures": 61, "gagne": true, "neufs": [{"id": "s1", "type": "score", "v": 25000}], "passages": ["La Cage"], "record": true, "medaille": 0, "defis": 3, "ancien": 0,
+	"liste": [["Tonneau droit", 12], ["Flip avant", 9], ["Piqué", 6], ["Frôlement", 5], ["Orbite", 4], ["Chas d'aiguille", 2]]}
 var jeu: Principal
 var a: Array
 var t := 0.0
@@ -9,6 +11,7 @@ var fini := {}
 var chocs := 0
 var crashs := 0
 var colle := 0
+var aides := 0
 
 func _initialize() -> void:
 	a = Array(OS.get_cmdline_user_args()).filter(func(x): return x != "--essai")
@@ -34,6 +37,7 @@ func suite() -> void:
 	jeu.lance(a[0], int(a[1]), int(a[2]))
 	while jeu.etat != Principal.VOL:
 		await process_frame
+	jeu.robot = true
 	RenderingServer.render_loop_enabled = false
 	jeu.partie.finie.connect(func(b): fini = b)
 	jeu.drone.choc.connect(func(_f): chocs += 1)
@@ -55,7 +59,7 @@ func suite() -> void:
 		var m := 1e9
 		for i in range(maxi(0, k - 12), mini(ch.size(), k + 22)):
 			var q := ch[i].distance_squared_to(p)
-			if q < m and absi(i - k) > 6 and not libre(d.get_world_3d().direct_space_state, p, ch[i]):
+			if q < m and absi(i - k) > 1 and not libre(d.get_world_3d().direct_space_state, p, ch[i]):
 				continue
 			if q < m:
 				m = q
@@ -69,7 +73,7 @@ func suite() -> void:
 		var bout := ch.size() - 1
 		if int(a[1]) == Partie.COURSE and jeu.partie.porte < jeu.partie.portes.size():
 			var g: int = jeu.partie.portes[jeu.partie.porte].i   # une porte manquée : on y retourne
-			if k > g + 2:
+			if k > g + 2 and jeu.partie.porte == jeu.partie.portes.size() - 1:
 				sens = -1
 				bout = maxi(0, g - 2)
 		var esp := d.get_world_3d().direct_space_state
@@ -91,11 +95,19 @@ func suite() -> void:
 			d.cmd_va = Vector2(clampf(r.normalized().dot(bs.x) * 1.4, -1, 1), clampf(r.normalized().dot(d.avant()), -1, 1) * 0.6)
 		if d.velocity.length() < 0.6:
 			colle += 1
+			if colle > 420:      # le robot renonce et saute l'obstacle ; compté dans « aides »
+				aides += 1
+				colle = 0
+				k = mini(k + 5, ch.size() - 1)
+				d.place(ch[k], d.cap)
+				continue
 			if colle > 50 and colle % 120 < 60:
 				d.cmd_va = Vector2([-1, 1][(colle / 120) % 2], -0.6)
 		else:
 			colle = 0
-		d.cmd_turbo = droit > 0.97 and align > 0.97 and d.energie > 40 and d.pres.min > 0.8
+		if "lent" in a:
+			d.cmd_va *= 0.5
+		d.cmd_turbo = "lent" not in a and droit > 0.97 and align > 0.97 and d.energie > 40 and d.pres.min > 0.8
 		if jeu.partie.temps > flip and droit > 0.9 and d.pres.min > 0.5 and "calme" not in a:
 			flip = jeu.partie.temps + 2.2
 			d.lance_figure([Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)][randi() % 3])
@@ -107,7 +119,7 @@ func suite() -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/e_%03d.jpg" % [a[4], int(round(jeu.partie.temps * 10))], 0.9)
 			RenderingServer.render_loop_enabled = false
-	print("fin en %s t=%.1f k=%d/%d score=%d mult=%d chocs=%d crashs=%d portes=%d/%d %s" % [jeu.drone.global_position, jeu.partie.temps, k, ch.size(), jeu.figures.score, jeu.figures.mult, chocs, crashs, jeu.partie.porte, jeu.partie.portes.size(), str(jeu.figures.bilan)])
+	print("fin en %s t=%.1f k=%d/%d score=%d mult=%d chocs=%d crashs=%d aides=%d manquées=%d portes=%d/%d %s" % [jeu.drone.global_position, jeu.partie.temps, k, ch.size(), jeu.figures.score, jeu.figures.mult, chocs, crashs, aides, jeu.partie.manquees, jeu.partie.porte, jeu.partie.portes.size(), str(jeu.figures.bilan)])
 	if cadence > 0.0:
 		for i in 90:
 			await process_frame
@@ -118,10 +130,14 @@ func suite() -> void:
 	quit()
 
 func ecrans() -> void:
-	var f := [["titre", func(): jeu.ecrans.titre()], ["cartes", func(): jeu.ecrans.cartes()], ["modes", func(): jeu.ecrans.modes(a[0])], ["hangar", func(): jeu.ecrans.hangar()], ["reglages", func(): jeu.ecrans.reglages(jeu.ecrans.titre)]]
+	var f := [["titre", func(): jeu.ecrans.titre()], ["cartes", func(): jeu.ecrans.cartes()], ["modes", func(): jeu.ecrans.modes(a[0])], ["figures", func(): jeu.ecrans.figures()], ["bilan", func(): jeu.ecrans.bilan(FAUX)], ["hangar", func(): jeu.ecrans.hangar()], ["reglages", func(): jeu.ecrans.reglages(jeu.ecrans.titre)]]
 	for q in f:
+		RenderingServer.render_loop_enabled = false   # exige --fixed-fps
 		q[1].call()
-		for i in 20:
+		for i in 30:
+			await process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
 			await process_frame
 		root.get_texture().get_image().save_jpg("%s/m_%s.jpg" % [a[4], q[0]], 0.9)
 	quit()

@@ -10,6 +10,11 @@ signal flow_entre
 signal flow_sort
 
 const DUREE := 3.4
+const HORS := ["porte", "Cellule"]     # comptent pour le combo, pas comme figures
+const NOMS := {"flip_avant": "Flip avant", "flip_arriere": "Flip arrière", "flip_droite": "Tonneau droit", "flip_gauche": "Tonneau gauche",
+	"orbite": "Orbite", "vrille": "Vrille", "toupie": "Toupie", "pique": "Piqué", "ressource": "Ressource au ras du sol", "chandelle": "Chandelle",
+	"Rase-mottes": "Rase-mottes", "Lèche-plafond": "Lèche-plafond", "Frôlement": "Frôlement", "aiguille": "Chas d'aiguille", "serre": "Passage serré", "passage": "Passage",
+	"boyau": "Boyau", "derapage": "Dérapage", "looping": "Looping", "tonneau": "Tonneau acro", "dos": "Sur le dos", "vitre": "Bris de vitre", "esquive": "Esquive", "Vitesse folle": "Vitesse folle"}
 const NOMBRES := ["", "", "Double ", "Triple ", "Quadruple "]
 const FLIPS := {"avant": "flip avant", "arriere": "flip arrière", "droite": "tonneau droit", "gauche": "tonneau gauche"}
 
@@ -27,6 +32,7 @@ var bilan := {}
 var meilleur_combo := 0
 var plus_longue := 0
 var nb_figures := 0
+var nb_chaine := 0
 var actif := true
 
 var _usure := {}
@@ -57,7 +63,7 @@ var _vite := 0.0
 
 func remise() -> void:
 	points = 0; chaine.clear(); mult = 0; reste = 0.0; flow = 0.0; score = 0
-	bilan.clear(); meilleur_combo = 0; plus_longue = 0; nb_figures = 0
+	bilan.clear(); meilleur_combo = 0; plus_longue = 0; nb_figures = 0; nb_chaine = 0
 	_usure.clear()
 	if en_flow:
 		en_flow = false
@@ -88,7 +94,9 @@ func ajoute(nom: String, pts: float, cle := "") -> void:
 	chaine.append(nom)
 	mult = mini(chaine.size(), 25)
 	reste = DUREE
-	nb_figures += 1
+	if NOMS.has(c) or c.begins_with("passage_"):
+		nb_figures += 1
+		nb_chaine += 1
 	bilan[c] = bilan.get(c, 0) + 1
 	drone.energie = minf(100.0, drone.energie + pts * 0.05)
 	drone.coque = minf(drone.spec.coque, drone.coque + pts * 0.012)
@@ -122,6 +130,7 @@ func _vide() -> void:
 	points = 0
 	mult = 0
 	chaine.clear()
+	nb_chaine = 0
 	reste = 0.0
 
 func flip(nom: String) -> void:
