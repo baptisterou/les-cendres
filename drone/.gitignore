@@ -1,0 +1,9 @@
+.godot/
+build/
+# fichiers fabriqués par les outils (voir README) : trop lourds pour le dépôt
+assets/matieres/*.png
+assets/cartes/*/carte.res
+assets/cartes/*/*.webp
+assets/sons/*.wav
+assets/sons/*.ogg
+__pycache__/
