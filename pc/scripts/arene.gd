@@ -1,6 +1,6 @@
 class_name Arene
 extends Node3D
-## L'arène du stade : cinq rangs d'adversaires, quatre armes à ramasser, trois minutes.
+## L'arène du stade : cinq rangs de robots roulants, quatre armes à ramasser, trois minutes.
 ## Le score et les joueurs sont séparés de l'affichage : des pilotes en ligne pourront prendre la place des robots.
 
 const RANGS := [
@@ -134,7 +134,7 @@ func _mort(v: Object, par: Object) -> void:
 		par.score += 1
 	journal.emit(_nom(par), v.nom, arme if par == jeu.pilote else (par.arme if par is Machine else ""), par == jeu.pilote or v == jeu.pilote)
 	if par == jeu.pilote:
-		jeu.figures.ajoute("Adversaire abattu", 500, "abattu")
+		jeu.figures.ajoute("Robot abattu", 500, "abattu")
 		jeu.sons.joue("banque", 0.6, 1.2)
 	if v is Machine:
 		_mort_t[v] = 3.0

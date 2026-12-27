@@ -4,6 +4,7 @@ extends Node3D
 
 const LAC := 102.0
 const BORD: Array[Vector2] = [Vector2(1978, -1996), Vector2(2080, -1975), Vector2(2310, -1930), Vector2(2590, -2040), Vector2(2760, -2300), Vector2(2670, -2590), Vector2(2425, -2735), Vector2(2180, -2650), Vector2(2060, -2410), Vector2(1975, -2200)]
+const COUCHE := 1 << 18          # l'eau a sa couche : le miroir ne la filme pas
 var mat: ShaderMaterial
 var mat_lac: ShaderMaterial
 var _anneaux: MeshInstance3D
@@ -19,6 +20,7 @@ func _ready() -> void:
 	_anneaux = MeshInstance3D.new()
 	_anneaux.mesh = _maille()
 	_anneaux.material_override = mat
+	_anneaux.layers = COUCHE
 	_anneaux.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_anneaux.custom_aabb = AABB(Vector3(-26000, -4, -26000), Vector3(52000, 8, 52000))
 	_anneaux.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -38,6 +40,7 @@ func _ready() -> void:
 	p.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, o)
 	l.mesh = p
 	l.material_override = mat_lac
+	l.layers = COUCHE
 	l.position = Vector3(2345, LAC, -2330)
 	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(l)
@@ -51,6 +54,7 @@ func _ready() -> void:
 		var riv := MeshInstance3D.new()
 		riv.mesh = pr
 		riv.material_override = mat_lac
+		riv.layers = COUCHE
 		riv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(riv)
 
@@ -89,3 +93,12 @@ func _maille() -> ArrayMesh:
 
 func vois(p: Vector3) -> void:
 	_anneaux.position = Vector3(snappedf(p.x, 1.0), 0, snappedf(p.z, 1.0))
+
+
+## Reflets planaires : la mer prend l'image du miroir, ou revient au seul reflet du ciel.
+func plan(image: Texture2D) -> void:
+	var s: Shader = load("res://shaders/mer_plan.gdshader" if image else "res://shaders/mer.gdshader")
+	if mat.shader != s:
+		mat.shader = s
+	if image:
+		mat.set_shader_parameter("reflet", image)

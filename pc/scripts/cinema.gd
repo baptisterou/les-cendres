@@ -29,6 +29,12 @@ func prepare(j: Jeu) -> void:
 	cam = Camera3D.new()
 	cam.far = 16000
 	cam.near = 0.08
+	var obj := CameraAttributesPractical.new()   # profondeur de champ : le lointain se fond, comme dans un objectif
+	obj.dof_blur_far_enabled = true
+	obj.dof_blur_far_distance = 70.0
+	obj.dof_blur_far_transition = 160.0
+	obj.dof_blur_amount = 0.045
+	cam.attributes = obj
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(cam)
 	humain = Humain.new()

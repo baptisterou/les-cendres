@@ -51,6 +51,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (CAMERA_POSITION_WORLD.y < 0.0 && wp.y < -0.05) discard;   // sous la mer, rien ne passe dans le miroir de l'eau
 	vec3 n0 = normalize(wn);
 	vec3 t = normalize(wt - n0 * dot(wt, n0));
 	vec3 b = -cross(n0, t);

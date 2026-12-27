@@ -29,7 +29,7 @@ var _fait := 0
 var _pts: Array = []                 # points restants (trouve)
 var _voix := 0
 var _repere: Marque
-var _guide: ModeleDrone
+var _guide: Node3D                 # une lueur à suivre : personne d'autre que nous n'a de drone
 var _ch := PackedVector3Array()
 var _s := 0.0
 var _loin := 0.0
@@ -200,12 +200,19 @@ func _prepare_suis() -> void:
 			l.append(Histoire.lieu(q))
 	_ch = lisse(l)
 	_s = 0.0
-	_guide = ModeleDrone.new()
+	_guide = Node3D.new()
 	add_child(_guide)
-	if e.has("argos"):
-		_guide.construis({"taille": 1.7}, {"a": Color(0.86, 0.87, 0.88), "b": Color(0.09, 0.09, 0.10), "motif": 7, "led": Color(1.0, 0.75, 0.5)}, true)
-	else:
-		_guide.construis({"taille": 1.5}, {"a": Color(0.86, 0.87, 0.88), "b": Color(1.0, 0.45, 0.70), "motif": 8, "led": Color(1.0, 0.45, 0.70)})
+	var teinte := Color(1.0, 0.8, 0.5) if e.has("argos") else Color(1.0, 0.45, 0.70)
+	var coeur := MeshInstance3D.new()
+	coeur.mesh = Humain.boule(0.22)
+	coeur.material_override = Humain.mat(Color.BLACK, 0.3, 0.0, teinte, 9.0)
+	coeur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.add_child(coeur)
+	var feu := OmniLight3D.new()
+	feu.light_color = teinte
+	feu.light_energy = 3.0
+	feu.omni_range = 14.0
+	_guide.add_child(feu)
 	var h := MeshInstance3D.new()
 	h.mesh = QuadMesh.new()
 	h.material_override = Lueurs.halo_mat(Color(1.0, 0.45, 0.70) if not e.has("argos") else Color(1.0, 0.8, 0.5), 2.0, 1.0)
@@ -519,7 +526,6 @@ func _suis(dt: float, p: Vector3) -> bool:
 		var b := Basis.looking_at(dir.normalized(), Vector3.UP if absf(dir.normalized().y) < 0.95 else Vector3.RIGHT) * Basis(Vector3.RIGHT, -minf(0.6, v.length() * 0.03))
 		var ta := _guide.scale
 		_guide.basis = _guide.basis.orthonormalized().slerp(b.orthonormalized(), 1.0 - exp(-6.0 * dt)).orthonormalized().scaled(ta)
-	_guide.tourne(0.8, dt)
 	avance_ = _s / (_ch.size() - 1.0)
 	marque = np
 	rayon = 0.0

@@ -213,6 +213,8 @@ func _page_reglages() -> void:
 	_choix(d, "Pilotage", "acro", [false, true], func() -> void: jeu.partie.regle_drone(), ["Assisté", "Acro (manuel)"])
 	_choix(d, "Vibrations", "vibre", [true, false], Callable(), ["Oui", "Non"])
 	_choix(d, "Cinématiques", "cinema", [true, false], Callable(), ["Oui", "Non"])
+	_choix(d, "Rendu film", "film", [true, false], func() -> void: jeu.applique_qualite(), ["Oui", "Non"])
+	_choix(d, "Reflets sur l'eau", "reflets", [true, false], func() -> void: jeu.applique_qualite(), ["Oui", "Non"])
 	var vol := [0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0]
 	var vn := ["0", "20", "40", "60", "80", "90", "100"]
 	_choix(d, "Musique", "musique", vol, func() -> void: jeu.sons.volumes(), vn)
@@ -644,7 +646,7 @@ func _page_arene() -> void:
 	var v := _colonne(Vector2(120, 250))
 	for i in Arene.RANGS.size():
 		var r: Dictionary = Arene.RANGS[i]
-		var b := _bouton("%s   %d adversaires" % [r.nom, r.n], func() -> void: jeu.lance_arene(i), 40, v)
+		var b := _bouton("%s   %d robots" % [r.nom, r.n], func() -> void: jeu.lance_arene(i), 40, v)
 		b.disabled = i > int(Etat.d.arene.rang)
 	var c := _colonne(Vector2(120, size.y - 160))
 	_bouton("Retour", retour, 38, c)

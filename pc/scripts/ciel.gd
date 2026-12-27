@@ -54,10 +54,15 @@ func _ready() -> void:
 	env.ssao_intensity = 2.0
 	env.ssao_light_affect = 0.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_strength = 1.05
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.4
+	# bloom de cinéma : large, doux, nourri par les hautes lumières (soleil sur l'eau, lampes, néons)
+	env.glow_intensity = 0.72
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.05
+	env.glow_hdr_scale = 2.4
+	env.glow_hdr_luminance_cap = 14.0
+	for niv in [[1, 0.0], [2, 0.6], [3, 1.0], [4, 0.9], [5, 0.75], [6, 0.55], [7, 0.3]]:      # niveaux 1 à 7
+		env.set_glow_level(niv[0] - 1, niv[1])
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -73,6 +78,7 @@ func _ready() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.14
+	env.adjustment_color_correction = etalonnage()
 	var w := WorldEnvironment.new()
 	w.environment = env
 	add_child(w)
@@ -180,3 +186,37 @@ func applique() -> void:
 	gs.global_shader_parameter_set("g_nuit", nuit)
 	gs.global_shader_parameter_set("g_soleil_dir", d)
 	gs.global_shader_parameter_set("g_rebond", c * (0.05 + 0.10 * maxf(d.y, 0.0)))
+
+
+## Étalonnage de film : une table de couleurs 3D. Ombres tirées vers le bleu-vert, hautes lumières vers l'ambre,
+## pied de courbe relevé comme sur pellicule, épaule douce, verts un peu éteints, peaux et terres réchauffées.
+static func etalonnage(n := 32) -> ImageTexture3D:
+	var tranches: Array[Image] = []
+	for b in n:
+		var im := Image.create(n, n, false, Image.FORMAT_RGB8)
+		for g in n:
+			for r in n:
+				var c := Vector3(r, g, b) / float(n - 1)
+				var l := c.dot(Vector3(0.2126, 0.7152, 0.0722))
+				# courbe en S, pied relevé
+				var s := Vector3(_s(c.x), _s(c.y), _s(c.z))
+				s = s * 0.965 + Vector3(0.018, 0.020, 0.024)
+				# teinte croisée
+				var ombre := 1.0 - smoothstep(0.0, 0.45, l)
+				var haut := smoothstep(0.5, 1.0, l)
+				s += Vector3(-0.022, 0.006, 0.026) * ombre + Vector3(0.030, 0.012, -0.030) * haut
+				# verts éteints, un peu jaunis
+				var vert := clampf(minf(c.y - c.x, c.y - c.z) * 3.0, 0.0, 1.0)
+				var l2 := s.dot(Vector3(0.2126, 0.7152, 0.0722))
+				s = s.lerp(Vector3(l2, l2, l2) + Vector3(0.02, 0.01, -0.03), vert * 0.22)
+				# saturation plus forte dans les tons moyens que dans les extrêmes
+				var moyen := 1.0 - absf(l - 0.5) * 2.0
+				s = Vector3(l2, l2, l2).lerp(s, 1.0 + 0.10 * moyen)
+				im.set_pixel(r, g, Color(clampf(s.x, 0, 1), clampf(s.y, 0, 1), clampf(s.z, 0, 1)))
+		tranches.append(im)
+	var t := ImageTexture3D.new()
+	t.create(Image.FORMAT_RGB8, n, n, n, false, tranches)
+	return t
+
+static func _s(x: float) -> float:
+	return lerpf(x, x * x * (3.0 - 2.0 * x), 0.38)

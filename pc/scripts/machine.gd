@@ -1,6 +1,7 @@
 class_name Machine
 extends Node3D
-## Un drone piloté par le jeu : patrouille d'Argos, chasseur, ou adversaire d'arène.
+## Une machine d'Argos : un robot roulant, avec un mât et un projecteur. Patrouille, chasseur ou cible d'arène.
+## Aucune ne vole : le seul drone du monde est celui du joueur.
 
 signal detruite(m: Machine, par: Object)
 signal repere(m: Machine)
@@ -27,7 +28,9 @@ var vue_t := 0.0                    # temps passé à voir la cible
 var perdu_t := 0.0
 var sonne := 0.0                    # paralysé
 var vitesse := Vector3.ZERO
-var modele := ModeleDrone.new()
+var modele := Node3D.new()
+var _roues: Array[MeshInstance3D] = []
+var _tete: Node3D
 var but := Vector3.ZERO
 var _i := 0
 var _tir := 1.0
@@ -48,7 +51,7 @@ func prepare(c: Combat, peau: Dictionary = {}, taille := 1.9) -> void:
 	if argos:
 		peau = {"a": Color(0.86, 0.87, 0.88), "b": Color(0.09, 0.09, 0.10), "motif": 7, "led": Color(1.0, 0.10, 0.05)}
 	coul = peau.led
-	modele.construis({"taille": taille}, peau, argos)
+	_robot(peau, taille / 1.9)
 	_halo = MeshInstance3D.new()
 	_halo.mesh = QuadMesh.new()
 	_halo.material_override = Lueurs.halo_mat(coul, 1.4, 0.7)
@@ -61,8 +64,37 @@ func prepare(c: Combat, peau: Dictionary = {}, taille := 1.9) -> void:
 		_lampe.spot_angle = 22.0
 		_lampe.light_energy = 5.0
 		_lampe.light_volumetric_fog_energy = 5.0
-		add_child(_lampe)
+		_tete.add_child(_lampe)
 	combat.ajoute(self)
+
+## Châssis à six roues, mât, tête de projecteur qui suit sa cible.
+func _robot(peau: Dictionary, k: float) -> void:
+	var clair := Humain.mat(peau.a, 0.55, 0.3)
+	var sombre := Humain.mat(peau.b, 0.6, 0.5)
+	var gomme := Humain.mat(Color(0.03, 0.03, 0.032), 0.95)
+	var feu := Humain.mat(Color.BLACK, 0.3, 0.0, coul, 4.0)
+	var pose := func(parent: Node3D, mesh: Mesh, o: Vector3, m: Material, r := Vector3.ZERO) -> MeshInstance3D:
+		var i := MeshInstance3D.new()
+		i.mesh = mesh; i.position = o * k; i.rotation = r; i.material_override = m; i.scale = Vector3.ONE * k
+		parent.add_child(i)
+		return i
+	modele.position.y = -0.45
+	pose.call(modele, ModeleDrone.boite(0.95, 0.26, 1.45), Vector3(0, 0.46, 0), clair)
+	pose.call(modele, ModeleDrone.boite(0.80, 0.16, 1.05), Vector3(0, 0.66, -0.05), sombre)
+	pose.call(modele, ModeleDrone.boite(0.99, 0.07, 0.30), Vector3(0, 0.50, 0.62), sombre)
+	for sx in [-1.0, 1.0]:
+		for z in [-0.55, 0.0, 0.55]:
+			var r: MeshInstance3D = pose.call(modele, ModeleDrone.cyl(0.24, 0.20, 0.24, 18), Vector3(sx * 0.58, 0.24, z), gomme, Vector3(0, 0, PI / 2))
+			pose.call(r, ModeleDrone.cyl(0.11, 0.21, 0.11, 10), Vector3.ZERO, clair)
+			_roues.append(r)
+	pose.call(modele, ModeleDrone.cyl(0.05, 0.75, 0.06, 10), Vector3(0, 1.10, -0.15), sombre)
+	pose.call(modele, ModeleDrone.cyl(0.012, 0.9, 0.012, 6), Vector3(0.3, 1.15, -0.55), sombre)
+	_tete = Node3D.new()
+	_tete.position = Vector3(0, 1.52, -0.15) * k - Vector3(0, 0.45, 0)
+	add_child(_tete)
+	pose.call(_tete, ModeleDrone.boite(0.34, 0.26, 0.40), Vector3.ZERO, clair)
+	pose.call(_tete, ModeleDrone.cyl(0.10, 0.06, 0.12, 16), Vector3(0, 0, -0.22), feu, Vector3(PI / 2, 0, 0))
+	pose.call(_tete, ModeleDrone.boite(0.38, 0.03, 0.46), Vector3(0, 0.145, 0), sombre)
 
 func pos() -> Vector3: return global_position
 func vit() -> Vector3: return vitesse
@@ -133,7 +165,7 @@ func _physics_process(dt: float) -> void:
 	_bouge(dt)
 
 func voit_cible() -> bool:
-	return cible != null and cible.en_vie() and combat.voit(global_position, cible.pos())
+	return cible != null and cible.en_vie() and combat.voit(global_position + Vector3(0, 1.0, 0), cible.pos())
 
 func _pense(dt: float) -> void:
 	var p := global_position
@@ -198,7 +230,7 @@ func _bouge(dt: float) -> void:
 			if not combat.voit(p, p + d * port):
 				var x := d.cross(Vector3.UP).normalized()
 				var m := -1.0
-				for o in [Vector3.UP, x, -x, (Vector3.UP + x).normalized(), (Vector3.UP - x).normalized(), Vector3.DOWN]:
+				for o in [x, -x, (x - d * 0.5).normalized(), (-x - d * 0.5).normalized()]:
 					var q: Vector3 = (d * 0.45 + o).normalized()
 					var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + q * port, 1))
 					var l := port if h.is_empty() else p.distance_to(h.position)
@@ -207,30 +239,36 @@ func _bouge(dt: float) -> void:
 						_evite = q
 	if _evite != Vector3.ZERO:
 		veut = _evite * al
+	veut.y = 0.0                                   # elle roule
 	vitesse = vitesse.lerp(veut, 1.0 - exp(-nerf * dt))
 	var q2 := p + vitesse * dt
 	var h2 := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, q2 + vitesse.normalized() * 0.5, 1))
 	if not h2.is_empty():
 		vitesse = vitesse.bounce(h2.normal) * 0.5 + h2.normal * 2.0
 		q2 = p + vitesse * dt
-	var sol := maxf(Relief.hauteur(q2.x, q2.z), 0.0)
-	if q2.y < sol + 1.0 and Relief.masque(q2.x, q2.z).a > 0.5:
-		q2.y = sol + 1.0
-		vitesse.y = maxf(vitesse.y, 0.0)
+	# posée sur ce qu'il y a dessous : rue, dalle, pré
+	var bas := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q2 + Vector3(0, 1.2, 0), q2 - Vector3(0, 60.0, 0), 1))
+	var sol := maxf(Relief.hauteur(q2.x, q2.z), 0.0) if bas.is_empty() else float(bas.position.y)
+	q2.y = move_toward(q2.y, sol + 0.45, maxf(dt * 30.0, absf(q2.y - sol - 0.45) - 40.0))
+	vitesse.y = 0.0
 	global_position = q2
-	var reg := vitesse
-	if cible and is_instance_valid(cible) and (chasse or arene) and cible.en_vie():
-		reg = cible.pos() - p
-	if reg.length() > 0.6:
-		var d2 := reg.normalized()
-		var b := Basis.looking_at(d2, Vector3.UP if absf(d2.y) < 0.95 else Vector3.RIGHT)
-		var inc := vitesse * 0.028
-		b = Basis(Vector3(inc.z, 0, -inc.x).limit_length(0.6).normalized() if inc.length() > 0.01 else Vector3.RIGHT, minf(inc.length(), 0.6)) * b
-		basis = basis.orthonormalized().slerp(b.orthonormalized(), 1.0 - exp(-6.0 * dt)).orthonormalized()
+	var plat := Vector3(vitesse.x, 0, vitesse.z)
+	if plat.length() > 0.5:
+		basis = basis.orthonormalized().slerp(Basis.looking_at(plat.normalized(), Vector3.UP), 1.0 - exp(-5.0 * dt)).orthonormalized()
+	for r in _roues:
+		r.rotate_object_local(Vector3.UP, plat.length() * dt / 0.24)
+	# la tête suit la cible, ou balaie devant elle
+	var vise := -global_transform.basis.z + Vector3(0, -0.25, 0)
+	if cible and is_instance_valid(cible) and cible.en_vie() and (chasse or arene or vue_t > 0.0):
+		vise = cible.pos() - _tete.global_position
+	elif not chasse:
+		vise = (-global_transform.basis.z).rotated(Vector3.UP, sin(Time.get_ticks_msec() * 0.0007 + _tic) * 0.9) + Vector3(0, 0.12, 0)
+	if vise.length() > 0.1:
+		var d3 := vise.normalized()
+		_tete.global_basis = _tete.global_basis.orthonormalized().slerp(Basis.looking_at(d3, Vector3.UP if absf(d3.y) < 0.95 else Vector3.RIGHT), 1.0 - exp(-6.0 * dt)).orthonormalized()
 
 func _process(dt: float) -> void:
 	if en_vie():
-		modele.tourne(0.8 if sonne <= 0.0 else 0.1, dt)
 		_halo.material_override.set_shader_parameter("force", (1.4 if not chasse else 1.6 + sin(Time.get_ticks_msec() * 0.02)) if sonne <= 0.0 else 0.2)
 		if _lampe:
 			_lampe.visible = sonne <= 0.0 and global_position.distance_squared_to(get_viewport().get_camera_3d().global_position) < 40000.0

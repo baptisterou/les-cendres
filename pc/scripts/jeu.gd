@@ -120,11 +120,27 @@ func applique_ecran() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Etat.r.vsync else DisplayServer.VSYNC_DISABLED)
 
 ## Quatre niveaux : ce qui coûte le plus tombe d'abord.
+var _pellicule: ColorRect
 func applique_qualite() -> void:
 	var q := int(Etat.r.qualite)
 	var v := get_viewport()
 	var e := partie.monde.ciel.env
 	var s := partie.monde.ciel.soleil
+	partie.reflets.voulu = q >= 2 and bool(Etat.r.reflets)
+	if _pellicule == null:
+		var couche := CanvasLayer.new()
+		couche.layer = -1                        # sur le monde, sous toute l'interface
+		add_child(couche)
+		_pellicule = ColorRect.new()
+		_pellicule.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_pellicule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mp := ShaderMaterial.new()
+		mp.shader = load("res://shaders/pellicule.gdshader")
+		_pellicule.material = mp
+		couche.add_child(_pellicule)
+	_pellicule.visible = bool(Etat.r.film)
+	e.adjustment_color_correction = Ciel.etalonnage() if Etat.r.film and e.adjustment_color_correction == null else (e.adjustment_color_correction if Etat.r.film else null)
+	e.glow_enabled = q >= 1 or bool(Etat.r.film)
 	var ech: float = Etat.r.echelle
 	v.scaling_3d_scale = ech * [0.77, 0.9, 1.0, 1.0][q]
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q >= 1 else Viewport.SCALING_3D_MODE_FSR

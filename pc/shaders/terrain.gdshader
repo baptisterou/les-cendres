@@ -38,6 +38,7 @@ vec4 matiere(vec2 uv, float id, float l, out vec2 n) {
 }
 
 void fragment() {
+	if (CAMERA_POSITION_WORLD.y < 0.0 && wp.y < -0.05) discard;   // sous la mer, rien ne passe dans le miroir de l'eau
 	vec4 mk = texture(g_masques, uv_monde(wp.xz));
 	if (mk.a < 0.5 && abs(wp.x) < DEMI && wp.z < DEMI && wp.z > -DEMI - NORD) discard;
 	float d = length(VERTEX);

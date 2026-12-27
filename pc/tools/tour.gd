@@ -154,3 +154,41 @@ func v_fil(a) -> void:       # fil:terrain:lumière:heure : dans la ligne, face 
 	await _la(8, float(a[3]), l[i] - v.normalized() * 7.0, atan2(-v.x, -v.z), 0.0, 0.0)
 	jeu.partie.drone.tangage = atan2(v.y, Vector2(v.x, v.z).length())
 	await attends(5)
+
+func v_gens(a) -> void:  # gens:genre:x:z:distance:angle : l'habitant du genre voulu le plus proche de (x, z), vu de près
+	jeu.cinema.passe()
+	await entre(3)
+	jeu.partie.monde.ciel.heure = 17.0
+	jeu.partie.monde.ciel.avance = false
+	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
+	jeu.partie.habitants.part = 1.0
+	var c: Vector3 = jeu.partie.habitants.plus_proche(Vector3(float(a[2]), 0, float(a[3])), int(a[1]))
+	var an := deg_to_rad(float(a[5]))
+	jeu.partie.drone.global_position = c + Vector3(6, 4.5, 6)
+	jeu.partie.oeil = jeu.cinema.cam
+	jeu.cinema.cam.make_current()
+	jeu.cinema.cam.fov = 45
+	jeu.cinema.cam.global_position = c + Vector3(cos(an) * float(a[4]), 1.5, sin(an) * float(a[4]))
+	jeu.cinema.cam.look_at(c + Vector3(0, 1.0, 0))
+	jeu.hud.visible = false
+	await attends(8)
+
+func v_robot(a) -> void:  # robot:distance:angle : une machine d'Argos vue de près, sur la plage
+	jeu.cinema.passe()
+	await entre(3)
+	jeu.partie.monde.ciel.heure = 17.0
+	jeu.partie.monde.ciel.avance = false
+	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
+	var c: Vector3 = jeu.cinema.camp() + Vector3(-9, 0, 4)
+	c.y = Relief.hauteur(c.x, c.z) + 0.45
+	var m: Machine = jeu.partie.argos.cree(c)
+	m.but = c
+	m.ancre = c
+	var an := deg_to_rad(float(a[2]))
+	jeu.partie.oeil = jeu.cinema.cam
+	jeu.cinema.cam.make_current()
+	jeu.cinema.cam.fov = 45
+	jeu.cinema.cam.global_position = c + Vector3(cos(an) * float(a[1]), 1.3, sin(an) * float(a[1]))
+	jeu.cinema.cam.look_at(c + Vector3(0, 0.5, 0))
+	jeu.hud.visible = false
+	await attends(8)
