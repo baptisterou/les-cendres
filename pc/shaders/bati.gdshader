@@ -8,6 +8,8 @@ uniform sampler2D bruit : filter_linear_mipmap, repeat_enable;
 uniform sampler2D lumiere : filter_linear, repeat_disable, hint_default_white;
 uniform float enduit = 0.0;    // 1 : chaque bâtiment tire sa couleur d'enduit au sort
 
+global uniform sampler2D g_courant : filter_linear, repeat_disable;
+global uniform float g_nuit;
 uniform float avance = 0.0;   // les chaussées passent devant le relief simplifié du lointain
 
 varying vec3 wp;
@@ -19,6 +21,8 @@ varying flat vec3 peint;
 
 const vec3 CREPIS[10] = vec3[](vec3(0.85, 0.60, 0.34), vec3(0.75, 0.39, 0.21), vec3(0.60, 0.71, 0.60), vec3(0.85, 0.75, 0.54), vec3(0.45, 0.60, 0.71), vec3(0.79, 0.48, 0.45), vec3(0.67, 0.57, 0.30), vec3(0.57, 0.34, 0.25), vec3(0.89, 0.83, 0.71), vec3(0.34, 0.51, 0.45));
 varying flat vec3 ids;
+varying vec3 lp;
+varying flat vec2 foyer;       // courant du quartier, graine du bâtiment
 
 const float RUG[32] = float[](0.88, 0.90, 0.92, 0.55, 0.92, 0.28, 0.30, 0.55, 0.42, 0.85, 0.80, 0.42, 0.45, 0.95, 0.95, 0.98, 0.95, 0.92, 0.88, 0.95, 0.92, 0.35, 0.80, 0.45,
 	0.80, 0.42, 0.75, 0.88, 0.92, 0.95, 0.60, 0.55);
@@ -34,12 +38,14 @@ void vertex() {
 		float d = length(v);
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(v * avance * smoothstep(4.0, 220.0, d), 0.0)).xyz;
 	}
+	lp = VERTEX;
 	wn = MODEL_NORMAL_MATRIX * NORMAL;
 	wt = MODEL_NORMAL_MATRIX * TANGENT;
 	teinte = vec4(CUSTOM0.rgb * 1.3, CUSTOM0.a);
 	ids = floor(CUSTOM1.rgb * 255.0 + 0.5);
 	lum = COLOR.rgb;
 	vec3 or = MODEL_MATRIX[3].xyz;
+	foyer = vec2(textureLod(g_courant, or.xz / 6144.0 + 0.5, 0.0).r, fract(sin(dot(floor(or.xz), vec2(39.35, 11.13))) * 24634.63));
 	peint = mix(vec3(0.8), CREPIS[int(fract(sin(dot(floor(or.xz), vec2(12.99, 78.23))) * 43758.5) * 9.999)], enduit);
 }
 
@@ -100,4 +106,12 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.0;
 	// le soleil renvoyé par les murs et le sol entre jusque dans les pièces
 	EMISSION = ca * (1.0 - met) * g_rebond * L / (0.35 + 0.65 * li);
+	// le courant est revenu : des pièces s'allument derrière les fenêtres
+	if (foyer.x > 0.1 && g_nuit > 0.02) {
+		vec3 c = vec3(floor(lp.x / 5.3 + 0.5), floor((lp.y - 0.85) / 3.15), floor(lp.z / 40.0 + 0.5));
+		float h = fract(sin(dot(c, vec3(12.99, 78.23, 37.72)) + foyer.y * 91.7) * 43758.5);
+		float on = step(h, 0.42) * smoothstep(0.30, 0.08, ciel) * smoothstep(0.1, 0.6, foyer.x);
+		vec3 lampe = mix(vec3(1.0, 0.46, 0.15), vec3(1.0, 0.70, 0.38), fract(h * 37.0));
+		EMISSION += ca * lampe * on * g_nuit * 0.6;
+	}
 }

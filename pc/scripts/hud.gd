@@ -72,8 +72,8 @@ void fragment() { vec2 p = UV * 2.0 - 1.0; float r = length(p); float s = sin(ca
 func _l(t: String, taille: int, c: Color, f: Font) -> Label:
 	var l := Style.texte(t, taille, c, f)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	l.add_theme_constant_override("shadow_offset_y", 2)
-	l.add_theme_constant_override("shadow_outline_size", 6)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", 3)
 	add_child(l)
 	return l
 

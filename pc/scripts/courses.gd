@@ -22,6 +22,8 @@ const L := [
 const RAYONS := [880, 985, 1085, 1190, 1300, 1405, 1515, 1625, 1740]
 const ANGLES := [-86, -80.5, -75, -69.5, -63.5, -58, -52.5, -46.5, -41, -35.5, -30, -24, -18.5, -13, -7.5, -2]
 
+## Temps d'or, en secondes : un peu mieux que le pilote automatique de tools/epreuve.gd.
+const OR: Array[float] = [78.0, 35.0, 84.0, 57.0, 33.0, 66.0, 28.0, 172.0, 52.0, 34.0, 39.0, 36.0, 48.0, 36.0]
 var jeu: Partie
 var pistes: Array[PackedVector3Array] = []
 var temps_or: Array[float] = []
@@ -100,7 +102,7 @@ func prepare(j: Partie) -> void:
 		var lg := 0.0
 		for k in range(1, p.size()):
 			lg += p[k].distance_to(p[k - 1])
-		temps_or.append(lg / (13.0 if L[i].has("grand") else 21.0 if not L[i].has("ville") else 17.0) + 2.0)
+		temps_or.append(OR[i])
 		var m := Marque.new()
 		add_child(m)
 		m.pose(p[0], maxf(2.2, L[i].r * 0.8), Color(0.55, 0.75, 1.0), false, p[1] - p[0])

@@ -1,0 +1,247 @@
+extends Node
+## Essais de vol sans image : un pilote qui tient les mêmes commandes que le joueur.
+## -- essai=epreuve quoi=vol | batterie | arene:rang | argos | courses:de:a
+var jeu: Jeu
+var p: Partie
+var d: Drone
+var chocs := 0
+var morts := 0
+func demarre(j: Jeu) -> void:
+	jeu = j; p = j.partie; d = p.drone
+	Etat.essai = true
+	d.choc.connect(func(_f: float) -> void: chocs += 1)
+	d.ecrase.connect(func() -> void: morts += 1)
+	var q := "vol"
+	for x in OS.get_cmdline_user_args():
+		if x.begins_with("quoi="): q = x.trim_prefix("quoi=")
+	if q == "menus":
+		Etat.essai = false
+		await e_menus()
+		print("TERMINE")
+		get_tree().quit()
+		return
+	Etat.nouvelle(0)
+	Etat.d.balade = q.begins_with("courses") or q == "vol"
+	Etat.marque("arme")
+	p.entre()
+	jeu.commandes.actif = false
+	d.fige = false
+	await tic(5)
+	await call("e_" + q.split(":")[0], q.split(":"))
+	print("TERMINE")
+	get_tree().quit()
+func tic(n := 1) -> void:
+	for i in n: await get_tree().physics_frame
+func dt() -> float: return 1.0 / Engine.physics_ticks_per_second
+func ecart(a: float) -> float: return wrapf(a, -PI, PI)
+## tourne le regard vers un point, comme le ferait une main sur la souris
+func vise(c: Vector3, raide := 4.0) -> float:
+	var v := c - d.global_position
+	var e := Vector2(ecart(atan2(-v.x, -v.z) - d.cap), atan2(v.y, Vector2(v.x, v.z).length()) - d.tangage)
+	d.cmd_vue = Vector2(-e.x, e.y).limit_length(0.6) * raide / d.spec.tour
+	return e.length()
+func lache() -> void:
+	d.cmd_va = Vector2.ZERO; d.cmd_vue = Vector2.ZERO; d.cmd_monte = 0.0; d.cmd_turbo = false
+func e_vol(_a) -> void:
+	d.place(Baie.sol(1200, 700, 60), 0.0)
+	await tic(120)
+	var h0 := d.global_position
+	await tic(240)
+	print("tient en place : dérive %.2f m en 2 s" % d.global_position.distance_to(h0))
+	for tu in [false, true]:
+		lache(); await tic(300)
+		d.place(Baie.sol(1200, 1200, 60), 0.0)
+		await tic(60)
+		d.cmd_va = Vector2(0, 1); d.cmd_turbo = tu
+		var t := 0.0; var t60 := 0.0
+		while t < 9.0:
+			await tic(); t += dt()
+			if t60 == 0.0 and d.velocity.length() > 60 / 3.6: t60 = t
+		var v := d.velocity.length()
+		lache(); t = 0.0; h0 = d.global_position
+		while d.velocity.length() > 1.0 and t < 9.0:
+			await tic(); t += dt()
+		print("turbo " if tu else "normal ", "%.0f km/h, 60 km/h en %.1f s, arrêt en %.1f s et %.0f m" % [v * 3.6, t60, t, h0.distance_to(d.global_position)])
+	h0 = d.global_position; d.cmd_monte = 1.0; await tic(360); print("monte de %.0f m en 3 s" % (d.global_position.y - h0.y))
+	lache(); await tic(240)
+	h0 = d.global_position; d.cmd_monte = -1.0; await tic(240); print("descend de %.0f m en 2 s" % (h0.y - d.global_position.y))
+	lache(); await tic(200)
+	var c := d.cap; d.cmd_vue = Vector2(1, 0); await tic(120); print("tourne de %.0f° en 1 s, cible max" % rad_to_deg(absf(ecart(d.cap - c))))
+	lache()
+	for f in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0)]:
+		await tic(200); h0 = d.global_position; d.lance_figure(f); await tic(150)
+		print("figure ", f, " : fin ", d.fig_t < 0.0, ", décalage %.1f m, figures comptées %d" % [d.global_position.distance_to(h0), p.figures.get("total") if p.figures.get("total") != null else -1])
+	# droit vers le ciel puis sur le dos
+	d.place(Baie.sol(1200, 700, 60), 0.0); await tic(60)
+	d.cmd_va = Vector2(0, 1); d.cmd_vue = Vector2(0, 1)
+	var tours := 0.0; var y1 := 0.0
+	for i in 600: await tic(); tours += d.taux.y * dt(); y1 = maxf(y1, d.global_position.y)
+	print("manche tiré 5 s : %.1f tours de looping" % (absf(tours) / TAU))
+func e_batterie(_a) -> void:
+	var b: Borne = p.bornes[Etat.d.borne]
+	var c := b.centre()
+	d.place(c + Vector3(0, 0, 0) + b.global_basis.z * 60 + Vector3.UP * 3, 0.0)
+	d.batterie = 40.0
+	await tic(30)
+	var t := 0.0
+	while t < 12.0 and d.batterie < 100.0:
+		await tic(); t += dt()
+		vise(c); d.cmd_va = Vector2(0, 1); d.cmd_turbo = d.global_position.distance_to(c) > 40
+	print("traverse la borne à %.0f km/h, batterie %.0f s, chocs %d, morts %d" % [d.velocity.length() * 3.6, d.batterie, chocs, morts])
+	d.place(Baie.sol(2500, 0, 120), 1.5)
+	d.batterie = d.autonomie; t = 0.0
+	var vide := [false]
+	p.reveil.connect(func() -> void: vide[0] = true)
+	d.plus_de_batterie.connect(func() -> void: print("  batterie vide à %.0f s" % t))
+	var x0 := d.batterie
+	while t < 60.0: await tic(); t += dt(); d.cmd_va = Vector2(0, 0.6); d.cmd_vue = Vector2(0.25, 0)
+	print("60 s de vol calme : %.0f s de batterie" % (x0 - d.batterie))
+	x0 = d.batterie; d.batterie = 100.0; t = 0.0
+	while t < 20.0: await tic(); t += dt(); d.cmd_va = Vector2(0, 1); d.cmd_turbo = true; d.cmd_vue = Vector2(0.5, 0)
+	print("20 s de turbo : %.0f s de batterie" % (100.0 - d.batterie))
+	d.batterie = 3.0; t = 0.0
+	while t < 14.0 and not vide[0]: await tic(); t += dt()
+	print("à vide : réveil %s après %.1f s, à %.0f m de la borne, batterie %.0f" % [vide[0], t, d.global_position.distance_to(c), d.batterie])
+func e_arene(a) -> void:
+	var fini := [false]
+	p.arene.terminee.connect(func(g, place, l) -> void:
+		print("rang ", a[1], " gagné ", g, " place ", place, "  ", ", ".join(l.map(func(x): return "%s %d/%d" % [x.nom, x.score, x.morts])))
+		fini[0] = true)
+	p.arene.ouvre(int(a[1]))
+	var t := 0.0
+	while not fini[0] and t < 200.0:
+		await tic(); t += dt()
+		if not d.vivant() or d.fige: continue
+		var but: Machine = null; var m := 1e9
+		for b in p.arene.bots:
+			if b.en_vie():
+				var e := b.pos().distance_to(d.global_position) * (1.0 if p.combat.voit(d.global_position, b.pos()) else 4.0)
+				if e < m: m = e; but = b
+		if but == null: continue
+		var e := vise(but.pos() + but.vit() * 0.15, 5.0)
+		d.cmd_va = Vector2(sin(t * 1.7), 1.0 if m > 18 else -0.3)
+		if e < 0.12 and m < 90: Input.action_press("tire")
+		else: Input.action_release("tire")
+	print("durée %.0f s, chocs %d" % [t, chocs])
+func e_argos(_a) -> void:
+	Etat.d.chapitre = 9
+	d.place(Baie.sol(0, 0, 45), 0.0)
+	p.argos.monte(3.0)
+	var t := 0.0; var vie := d.coque; var prochain := 0.0
+	while t < 60.0:
+		await tic(); t += dt()
+		d.cmd_va = Vector2(0, 0.8); d.cmd_vue = Vector2(0.35, 0)
+		if t > prochain:
+			prochain += 10.0
+			print("  %2.0f s : étoiles %d, chasseurs %d, coque %.0f, morts %d" % [t, p.argos.etoiles(), p.argos.chasseurs.size(), d.coque, morts])
+	print("coque ", vie, " vers ", d.coque)
+func e_courses(a) -> void:
+	for i in range(int(a[1]), int(a[2])):
+		var fini := [-1.0]
+		var f := func(_i, v, _m, _r) -> void: fini[0] = v
+		p.courses.finie.connect(f)
+		chocs = 0; morts = 0
+		p.courses.commence(i)
+		d.fige = false
+		var t := 0.0; var bloc := 0.0; var po := 1; var sauts := []
+		while fini[0] < 0.0 and t < 240.0:
+			await tic(); t += dt(); bloc += dt()
+			if p.courses.en_cours < 0: continue
+			if p.courses.porte != po: po = p.courses.porte; bloc = 0.0
+			var c := p.courses.cible()
+			var e := vise(c, 4.5)
+			var l := d.global_position.distance_to(c)
+			d.cmd_va = Vector2(0, clampf(1.15 - e * 1.3, 0.12, 1.0) * (1.0 if l > 25 or e < 0.2 else 0.5))
+			d.cmd_turbo = l > 60 and e < 0.15
+			if bloc > 12.0:
+				sauts.append(po); d.place(c, d.cap); bloc = 0.0
+		p.courses.finie.disconnect(f)
+		print("course %d %s : %.0f s (or %.0f s), chocs %d, casses %d, bloqué aux portes %s" % [i, Courses.L[i].nom, fini[0], p.courses.temps_or[i], chocs, morts, sauts])
+		p.courses.arrete()
+
+## chemin:course:porte : existe-t-il un passage de la porte d'avant à celle-ci, et de quelle longueur ?
+func e_chemin(a) -> void:
+	for k in range(2, a.size(), 1):
+		var de: Vector3 = p.courses.pistes[int(a[1])][int(a[k]) - 1]
+		var vers: Vector3 = p.courses.pistes[int(a[1])][int(a[k])]
+		var esp := p.get_world_3d().direct_space_state
+		var f := PhysicsShapeQueryParameters3D.new()
+		var sp := SphereShape3D.new(); sp.radius = 0.38
+		f.shape = sp; f.collision_mask = 1
+		var pere := {Vector3i.ZERO: null}
+		var file := [[Vector3i.ZERO]]
+		var n := 0; var trouve := false
+		while not trouve and n < 90 and not file[0].is_empty():
+			n += 1
+			var suite: Array[Vector3i] = []
+			for c in file[0]:
+				for v in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+					var q: Vector3i = c + v
+					if pere.has(q): continue
+					pere[q] = c
+					var o := de + Vector3(q) * 0.7
+					f.transform = Transform3D(Basis(), o)
+					if not esp.intersect_shape(f, 1).is_empty(): continue
+					if o.distance_to(vers) < 1.2:
+						trouve = true
+						var l := [o.snapped(Vector3.ONE * 0.1)]; var z = c
+						while z != null: l.append((de + Vector3(z) * 0.7).snapped(Vector3.ONE * 0.1)); z = pere[z]
+						l.reverse()
+						print("  par ", l.filter(func(x): return l.find(x) % 6 == 0))
+					suite.append(q)
+			file[0] = suite
+			if pere.size() > 900000: break
+		print("course ", a[1], " porte ", a[k], " : ", "passage de %d pas de 0,7 m" % n if trouve else "AUCUN passage", " pour ", snappedf(de.distance_to(vers), 0.1), " m")
+
+func presse(a: String) -> void:
+	for x in [true, false]:
+		var e := InputEventAction.new(); e.action = a; e.pressed = x
+		Input.parse_input_event(e)
+		for i in 3: await get_tree().process_frame
+func attend(s: float) -> void:
+	for i in int(s * 60): await get_tree().process_frame
+func etat() -> String: return "page « %s »  en vol %s  commandes %s  pause %s" % [jeu.ecrans.page, p.lancee, jeu.commandes.actif, get_tree().paused]
+## parcourt les menus comme à la manette, avec de vraies sauvegardes (à lancer avec XDG_DATA_HOME à part)
+func e_menus() -> void:
+	await attend(1.0)
+	print("titre : ", etat())
+	await presse("ui_accept"); await attend(2.0)
+	print("histoire : ", etat(), "  chapitre ", Etat.d.chapitre)
+	p.recit._suivante(); await attend(1.0)
+	d.place(d.global_position + Vector3(-300, 30, 0), 0.4); await attend(0.5)
+	await presse("pause"); print("pause : ", etat())
+	for pg in ["carte", "carnet", "commandes", "reglages", "atelier", "arene", "temps"]:
+		jeu.ecrans.ouvre(pg); await attend(0.4)
+		var vus := {}
+		for i in 60:
+			var f := get_viewport().gui_get_focus_owner()
+			if f == null: break
+			vus[f] = true
+			await presse("ui_down")
+			if get_viewport().gui_get_focus_owner() == f: await presse("ui_right")
+		var nb := jeu.ecrans._boite.find_children("*", "Button", true, false).filter(func(b): return not b.disabled and b.is_visible_in_tree()).size()
+		print("  ", pg, " : ", vus.size(), " atteints sur ", nb, " boutons")
+		jeu.ecrans.retour(); await attend(0.2)
+	print("retour : ", etat())
+	await presse("pause"); await attend(0.3); print("repris : ", etat())
+	var et := int(Etat.d.etape); var pos := d.global_position
+	p.sauve()
+	jeu.titre(); await attend(1.6); print("au titre : ", etat(), "  sauvegarde ", Etat.existe(0))
+	await presse("ui_accept"); await attend(2.0)
+	print("continuer : ", etat(), "  étape gardée ", int(Etat.d.etape) == et, "  écart %.0f m" % d.global_position.distance_to(pos))
+	jeu.titre(); await attend(1.6)
+	await presse("ui_down"); await presse("ui_down"); await presse("ui_accept"); await attend(2.0)
+	print("balade : ", etat(), "  balade ", Etat.d.balade, " quartiers ", Etat.d.relais.size(), " bornes ", Etat.d.bornes.size(), " à l'infini ", d.infini)
+	jeu.titre(); await attend(1.6)
+	jeu.lance_arene(0); await attend(6.0)
+	print("arène : ", etat(), "  bots ", p.arene.bots.size(), " stade dans la partie ", "stade" in Etat.lis(0).get("relais", []))
+	jeu.quitte_arene(); await attend(1.6); print("fin : ", etat(), "  chapitre gardé ", Etat.lis(0).get("chapitre"))
+## mur : ce que touche le regard de chaque baleine
+func e_mur(_a) -> void:
+	for b in Echos.BALEINES:
+		if b[2].is_empty(): continue
+		var de := Histoire.lieu(b[1])
+		var tr: Transform3D = Baie.peuple.poses[b[1][1]][b[1][2]]
+		var v := (tr.basis * Vector3(b[2][0], b[2][1], b[2][2])).normalized()
+		var h := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + v * 120.0, 1))
+		print(b[0], "  de ", de.snapped(Vector3.ONE * 0.1), " à %.1f m " % de.distance_to(h.position), " normale ", h.normal.snapped(Vector3.ONE * 0.01), " origine module ", tr.origin.snapped(Vector3.ONE * 0.1), " corps ", PhysicsServer3D.body_get_state(h.rid, PhysicsServer3D.BODY_STATE_TRANSFORM), " forme ", PhysicsServer3D.body_get_shape_count(h.rid))

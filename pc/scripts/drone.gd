@@ -46,6 +46,7 @@ var invincible := 0.0
 var turbo_actif := false
 var turbo_gratuit := false
 var glisse := false
+var elan := 0.0                        # 0..1 : la grande vitesse, qui vient en tenant le turbo au-dessus de tout
 var solide := false                   # vol libre : on rebondit, on ne casse pas
 var fig_axe := Vector3.ZERO
 var fig_t := -1.0
@@ -148,6 +149,7 @@ func place(p: Vector3, c: float) -> void:
 	boucle = 0.0
 	coque = coque_max()
 	energie = 100.0
+	elan = 0.0
 	visible = true
 	_cam_pos = p
 	secousse = 0.0
@@ -257,8 +259,11 @@ func _vole_fluide(dt: float) -> void:
 	var b := Basis(Vector3.UP, cap)
 	var dir := avant()
 	turbo_actif = cmd_turbo and (energie > 1.0 or turbo_gratuit) and cmd_va.y > -0.2
-	if turbo_actif and not turbo_gratuit:
-		energie = maxf(0.0, energie - (24.0 - 3.0 * Etat.niveau("turbo")) * dt)
+	var haut := global_position.y - maxf(0.0, Baie.sol(global_position.x, global_position.z, 0.0).y)
+	var large := smoothstep(0.55, 0.95, libre) * smoothstep(9.0, 26.0, haut) if turbo_actif and absf(tangage) < 1.2 else 0.0
+	elan = move_toward(elan, large, dt * (0.28 if large > elan else 1.6))
+	if turbo_actif and not turbo_gratuit:      # au-dessus des toits, l'air porte : le turbo ne s'épuise plus
+		energie = clampf(energie - ((24.0 - 3.0 * Etat.niveau("turbo")) * (1.0 - large) - 5.0 * large) * dt, 0.0, 100.0)
 	elif not turbo_actif:
 		energie = minf(100.0, energie + 6.0 * dt)
 	var va := cmd_va
@@ -266,6 +271,7 @@ func _vole_fluide(dt: float) -> void:
 		va.y = maxf(va.y, 1.0)
 	# au large on file, dans un couloir on garde la main
 	var vm: float = lerpf(spec.turbo * 0.82, spec.turbo * 1.55, libre) if turbo_actif else lerpf(spec.vmax * 0.85, spec.vmax * 1.45, libre)
+	vm = lerpf(vm, spec.turbo * 2.5, elan * elan)
 	vm *= bonus_vitesse * (0.45 if batterie <= 0.0 else 1.0)
 	vm += maxf(0.0, -dir.y) * 6.5 - maxf(0.0, dir.y) * 2.0
 	var veut: Vector3 = dir * va.y * vm * (1.0 if va.y > 0 else 0.6) + b.x * va.x * spec.vmax * lerpf(0.68, 0.95, libre) + Vector3.UP * cmd_monte * lerpf(7.0, 13.0, libre)

@@ -22,8 +22,6 @@ var robot: Node = null               # essais automatiques
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	if "essai=tour" in OS.get_cmdline_user_args():
-		RenderingServer.render_loop_enabled = false
 	Etat.charge_reglages()
 	Commandes.installe()
 	if not FileAccess.file_exists(Etat.REGLAGES):
@@ -47,6 +45,7 @@ func _ready() -> void:
 	signature = Signature.new()
 	_couche.add_child(signature)
 	sons.joue("shotz", 0.9)
+	get_viewport().disable_3d = true             # rien à montrer du monde tant qu'il se construit
 	partie = Partie.new()
 	partie.process_mode = PROCESS_MODE_PAUSABLE
 	add_child(partie)
@@ -76,6 +75,7 @@ func _ready() -> void:
 	add_child(_cam)
 	while not signature.fini and not ("essai" in " ".join(OS.get_cmdline_user_args())):
 		await get_tree().process_frame
+	get_viewport().disable_3d = false
 	_pret = true
 	titre(true)
 	var t := create_tween()
@@ -99,7 +99,7 @@ func _devine_qualite() -> int:
 	return 2
 
 func applique_ecran() -> void:
-	if DisplayServer.get_name() == "headless" or OS.has_feature("editor") and "--windowed" in OS.get_cmdline_args():
+	if DisplayServer.get_name() == "headless" or "essai" in " ".join(OS.get_cmdline_user_args()):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if Etat.r.fenetre else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if Etat.r.fenetre:
@@ -129,7 +129,7 @@ func applique_qualite() -> void:
 	e.ssil_enabled = q >= 3
 	e.ssr_enabled = q >= 3
 	e.volumetric_fog_enabled = q >= 1
-	e.sky.radiance_size = Sky.RADIANCE_SIZE_128 if q == 0 else Sky.RADIANCE_SIZE_256
+	e.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	partie.monde.peuple.portee([70.0, 110.0, 150.0, 220.0][q])
 	var h := partie.monde.peuple.herbes
 	h[1].set_meta("coupe", q == 0)
@@ -164,9 +164,10 @@ func titre(tout_de_suite := false) -> void:
 		for q in Etat.d.relais:
 			partie.lueurs.allume(q, true)
 		partie._carte_courant()
-		partie.monde.ciel.heure = 20.15
+		partie.monde.ciel.heure = 19.5
 		partie.monde.ciel.avance = false
 		partie.monde.ciel.pose_meteo("clair", true)
+		partie.monde.ciel.expo = partie.monde.ciel.cible_expo()
 		_cam.make_current()
 		partie.drone.visible = false
 		sons.silence_radio = true
@@ -248,6 +249,7 @@ func lance_arene(r: int) -> void:
 		elif not partie.lancee:
 			_avant_arene = {}
 			Etat.ouvre(0)
+			Etat.arene_seule = true
 			Etat.trouve("relais", "stade")
 			_entre()
 		else:
@@ -321,6 +323,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		Etat.r.poursuite = not Etat.r.poursuite
 		partie.drone.vue_poursuite = Etat.r.poursuite
 		Etat.garde_reglages()
+	elif e.is_action_pressed("retour"):              # coincé : la dernière porte en course, sinon la dernière borne
+		if partie.courses.en_cours >= 0:
+			partie.courses.revenu()
+		elif not partie.arene.ouverte and not partie.drone.fige:
+			_fondu(func() -> void: partie.voyage(Etat.d.borne), 0.25)
 	elif e.is_action_pressed("phare"):
 		partie.drone.phare_force = 0.0 if partie.drone.phare > 0.3 else 1.0
 		sons.joue("clic", 0.6)

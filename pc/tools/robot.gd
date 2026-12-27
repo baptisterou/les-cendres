@@ -40,7 +40,7 @@ func _physics_process(dt: float) -> void:
 		print("TERMINE")
 		get_tree().quit()
 		return
-	if t > 90.0:
+	if t > 140.0:
 		print("BLOQUE ", etape, " ", r.e.get("t", "?"), " marque ", r.marque, " drone ", p.drone.global_position, " texte ", r.texte)
 		bloque += 1
 		t = 0.0

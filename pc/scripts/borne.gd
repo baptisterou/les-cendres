@@ -59,7 +59,7 @@ func regle(o: bool, verrou := false) -> void:
 	ouverte = o
 	var c := Color(0.25, 1.0, 0.78) if o else (Color(1.0, 0.16, 0.08) if verrou else Color(1.0, 0.72, 0.30))
 	_mat.emission = c
-	_mat.emission_energy_multiplier = 5.0 if o else 1.6
+	_mat.emission_energy_multiplier = 2.2 if o else 1.2
 	_lum.light_color = c
 	_lum.light_energy = 2.2 if o else 0.6
 	_trait.material_override.set_shader_parameter("coul", c)

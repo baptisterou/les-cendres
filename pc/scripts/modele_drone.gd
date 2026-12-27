@@ -84,7 +84,7 @@ func construis(s: Dictionary, peau: Dictionary, argos := false) -> void:
 	_piece(cyl(0.015, 0.024), Vector3(0, 0.016, -0.140), alu, Vector3(PI / 2 + 0.35, 0, 0))
 	_piece(cyl(0.012, 0.004), Vector3(0, 0.021, -0.152), verre, Vector3(PI / 2 + 0.35, 0, 0))
 	_piece(cyl(0.002, 0.09, -1, 6), Vector3(0.018, 0.075, 0.115), carb, Vector3(-0.6, 0, 0))
-	_piece(cyl(0.009, 0.014), Vector3(0.018, 0.112, 0.140), col, Vector3(-0.6, 0, 0))
+	_piece(cyl(0.009, 0.014), Vector3(0.018, 0.114, 0.088), col, Vector3(-0.6, 0, 0))
 	_souffle = ShaderMaterial.new()
 	_souffle.shader = load("res://shaders/helice.gdshader")
 	_souffle.set_shader_parameter("led", peau.led)

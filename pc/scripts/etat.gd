@@ -19,6 +19,7 @@ const DEFAUT := {
 static var d: Dictionary = VIDE.duplicate(true)
 static var r: Dictionary = DEFAUT.duplicate(true)
 static var place := 0
+static var arene_seule := false      # arène ouverte depuis le titre : seule sa progression est gardée
 static var essai := false            # pendant les essais, rien n'est écrit
 
 static func charge_reglages() -> void:
@@ -49,6 +50,7 @@ static func lis(n: int) -> Dictionary:
 
 static func ouvre(n: int) -> bool:
 	place = n
+	arene_seule = false
 	var x := lis(n)
 	if x.is_empty():
 		d = VIDE.duplicate(true)
@@ -58,17 +60,31 @@ static func ouvre(n: int) -> bool:
 
 static func nouvelle(n: int) -> void:
 	place = n
+	arene_seule = false
 	d = VIDE.duplicate(true)
 
 static func garde() -> void:
 	if essai:
 		return
+	if arene_seule:
+		var h := lis(0)
+		if h.is_empty():
+			return
+		h.arene = d.arene
+		for k in d.peaux:
+			if not k in h.peaux:
+				h.peaux.append(k)
+		_ecris(0, h)
+		return
+	_ecris(place, d)
+
+static func _ecris(n: int, x: Dictionary) -> void:
 	# écrit à côté puis remplace : une coupure de courant n'abîme pas la partie
-	var f := FICHIER % place
+	var f := FICHIER % n
 	var g := FileAccess.open(f + ".tmp", FileAccess.WRITE)
 	if g == null:
 		return
-	g.store_string(JSON.stringify(d))
+	g.store_string(JSON.stringify(x))
 	g.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(f + ".tmp"), ProjectSettings.globalize_path(f))
 

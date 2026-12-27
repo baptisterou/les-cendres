@@ -4,7 +4,10 @@ var jeu: Jeu
 func demarre(j: Jeu) -> void:
 	jeu = j
 	Etat.essai = true
-	Etat.r.qualite = 1
+	jeu.signature.visible = false
+	Etat.r.qualite = 0                   # q=1 : l'image de série, bien plus lente sans carte graphique
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("q="): Etat.r.qualite = int(a.trim_prefix("q="))
 	jeu.applique_qualite()
 	var l := "titre,vol"
 	var s := "/tmp/v/t"
@@ -14,22 +17,46 @@ func demarre(j: Jeu) -> void:
 	for v in l.split(","):
 		await call("v_" + v.split(":")[0], v.split(":"))
 		await photo("%s_%s.jpg" % [s, v.replace(":", "_")])
+	if "attente" in OS.get_cmdline_user_args(): await ecoute(s)
 	get_tree().quit()
+## reste ouvert et exécute les vues écrites dans /tmp/tour.cmd (une ligne ; « fin » pour quitter)
+func ecoute(s: String) -> void:
+	print("PRET")
+	while true:
+		RenderingServer.render_loop_enabled = false
+		while not FileAccess.file_exists("/tmp/tour.cmd"):
+			OS.delay_msec(150)
+			await get_tree().process_frame
+		var l := FileAccess.get_file_as_string("/tmp/tour.cmd").strip_edges()
+		DirAccess.remove_absolute("/tmp/tour.cmd")
+		RenderingServer.render_loop_enabled = true
+		if l == "fin": return
+		for v in l.split(","):
+			if v.begins_with("="):          # =expression : exécutée avec « jeu », « p », « d »
+				var sc := GDScript.new()
+				sc.source_code = "extends RefCounted\nfunc x(jeu, p, d):\n\t" + v.substr(1).replace(";", "\n\t").replace("|", ",") + "\n"
+				sc.reload()
+				sc.new().x(jeu, jeu.partie, jeu.partie.drone)
+				continue
+			await call("v_" + v.split(":")[0], v.split(":"))
+			await photo("%s_%s.jpg" % [s, v.replace(":", "_")])
+		print("FAIT")
+func v_ici(a) -> void:       # ici:nom : ce qu'on voit maintenant
+	await attends(int(a[2]) if a.size() > 2 else 4)
 func attends(n: int) -> void:
-	# sans carte graphique : on ne dessine que les dernières images
-	RenderingServer.render_loop_enabled = false
-	for i in n * 3:
+	Engine.time_scale = 12.0            # laisse finir les fondus
+	for i in mini(n, 6):
 		await get_tree().process_frame
-	RenderingServer.render_loop_enabled = true
-	for i in 5:
-		await get_tree().process_frame
+	Engine.time_scale = 1.0
 func photo(f: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(f, 0.92)
-	print(f, " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, "k")
+	print(f, " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, "k  vidéo ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20, " textures ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, " tampons ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) >> 20, " Mo  t ", Time.get_ticks_msec())
 func v_titre(_a) -> void:
 	await attends(12)
 func entre(ch := 0, d := {}) -> void:
+	if jeu.ecrans.ouvert(): jeu.ecrans.ferme()
+	if jeu.partie.lancee: jeu.partie.quitte()
 	Etat.nouvelle(0)
 	Etat.d.chapitre = ch
 	for k in d: Etat.d[k] = d[k]
@@ -60,3 +87,25 @@ func v_arene(_a) -> void:
 	await attends(6)
 	jeu.partie.arene.depart = 0.01
 	await attends(26)
+
+func _la(ch: int, h: float, c: Vector3, dir: float, dist: float, haut: float) -> void:
+	await entre(ch)
+	jeu.partie.monde.ciel.heure = h
+	jeu.partie.monde.ciel.avance = false
+	jeu.partie.recit._heure = -1.0
+	var d := jeu.partie.drone
+	d.place(c + Vector3(sin(dir) * dist, haut, cos(dir) * dist), dir)
+	d.fige = true
+	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
+	await attends(5)
+func v_mat(a) -> void:       # mat:quartier:heure:direction:distance:hauteur
+	await _la(8, float(a[2]), jeu.partie.mats[a[1]].global_position, deg_to_rad(float(a[3])), float(a[4]), float(a[5]))
+func v_peinte(a) -> void:    # peinte:numéro:heure:recul
+	var b: Array = Echos.BALEINES[int(a[1])]
+	var c := Histoire.lieu(b[1])
+	var dir := 0.0
+	if b[2]:
+		var tr: Transform3D = Baie.peuple.poses[b[1][1]][b[1][2]]
+		var n := tr.basis * -Vector3(b[2][0], b[2][1], b[2][2])
+		dir = atan2(n.x, n.z)
+	await _la(8, float(a[2]), c, dir, float(a[3]), 1.0)

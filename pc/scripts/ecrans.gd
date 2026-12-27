@@ -84,12 +84,12 @@ func _bouton(t: String, f: Callable, taille := 38, parent: Node = null, c := Sty
 	b.add_theme_font_override("font", Style.demi)
 	b.add_theme_font_size_override("font_size", taille)
 	var v := StyleBoxEmpty.new()
-	v.content_margin_left = 0; v.content_margin_top = taille * 0.16; v.content_margin_bottom = taille * 0.16
+	v.content_margin_left = 22; v.content_margin_top = taille * 0.16; v.content_margin_bottom = taille * 0.16
 	var h := StyleBoxFlat.new()
 	h.bg_color = Color(1, 1, 1, 0.0)
 	h.border_color = Style.ORANGE
 	h.border_width_left = 4
-	h.content_margin_left = 18; h.content_margin_top = taille * 0.16; h.content_margin_bottom = taille * 0.16; h.content_margin_right = 14
+	h.content_margin_left = 22; h.content_margin_top = taille * 0.16; h.content_margin_bottom = taille * 0.16; h.content_margin_right = 14
 	for k in ["normal", "disabled"]:
 		b.add_theme_stylebox_override(k, v)
 	for k in ["hover", "focus", "pressed", "hover_pressed"]:
@@ -118,7 +118,7 @@ func _texte(t: String, p: Vector2, taille: int, c := Style.BLANC, f: Font = null
 
 func _colonne(p: Vector2, l := 520.0, ecart := 4) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.position = p
+	v.position = p - Vector2(22, 0)
 	v.custom_minimum_size.x = l
 	v.add_theme_constant_override("separation", ecart)
 	_boite.add_child(v)
@@ -259,6 +259,11 @@ func _choix(p: Node, nom: String, cle: String, vals: Array, f: Callable, noms :=
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			va.call(-1); b.accept_event())
 
+func _mot(v: Control, l: Label) -> void:       # une ligne d'explication, alignée sur les boutons
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 22)
+	m.add_child(l)
+	v.add_child(m)
 func _rien() -> void:
 	pass
 
@@ -271,6 +276,10 @@ func _page_carte() -> void:
 	fond.position = Vector2(560, 0)
 	fond.size = Vector2(size.x - 560, size.y)
 	_boite.add_child(fond)
+	var nuit := ColorRect.new()
+	nuit.color = Color(0.05, 0.08, 0.09)
+	nuit.size = fond.size
+	fond.add_child(nuit)
 	var im := TextureRect.new()
 	im.texture = load("res://assets/monde/carte.png")
 	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -347,7 +356,8 @@ func _place_carte() -> void:
 	var f: Control = _carte_d.fond
 	var t := f.size.y * float(_carte_d.z)
 	var im: TextureRect = _carte_d.im
-	_carte_d.c = Vector2(_carte_d.c).clamp(Vector2.ZERO, Vector2.ONE)
+	var bord := (f.size * 0.5 / t).min(Vector2(0.5, 0.5))
+	_carte_d.c = Vector2(_carte_d.c).clamp(bord, Vector2.ONE - bord)
 	im.size = Vector2.ONE * t
 	im.position = f.size * 0.5 - Vector2(_carte_d.c) * t
 	for x in _carte_d.pts:
@@ -364,7 +374,7 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var f: Control = _carte_d.fond
 			var u: Vector2 = (f.get_local_mouse_position() - f.size * 0.5) / (f.size.y * float(_carte_d.z))
-			var z2 := clampf(float(_carte_d.z) * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), 0.9, 7.0)
+			var z2 := clampf(float(_carte_d.z) * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), 1.0, 7.0)
 			_carte_d.c = Vector2(_carte_d.c) + u - u * float(_carte_d.z) / z2
 			_carte_d.z = z2
 			_place_carte()
@@ -437,14 +447,14 @@ func _page_atelier() -> void:
 	ec.size.x = 400
 	ec.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var h := HBoxContainer.new()
-	h.position = Vector2(120, 200)
+	h.position = Vector2(98, 200)
 	h.add_theme_constant_override("separation", 34)
 	_boite.add_child(h)
 	for o in [["drones", "Drones"], ["peintures", "Peintures"], ["ameliorations", "Améliorations"], ["objets", "Objets"]]:
 		_bouton(o[1], func() -> void: _onglet = o[0]; _montre("atelier"), 32, h, Style.ORANGE if _onglet == o[0] else Style.GRIS)
 	_premier = null
 	var s := ScrollContainer.new()
-	s.position = Vector2(120, 290)
+	s.position = Vector2(98, 290)
 	s.size = Vector2(700, size.y - 480)
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.follow_focus = true
@@ -459,7 +469,7 @@ func _page_atelier() -> void:
 				var m: Dictionary = Drone.MODELES[id]
 				var b := _bouton(m.nom if a else "À trouver", func() -> void: _prend_modele(id), 38, v, Style.VERT if Etat.d.modele == id else Style.BLANC)
 				b.disabled = not a
-				v.add_child(Style.texte(m.mot if a else "", 23, Style.GRIS, Style.fin))
+				if a: _mot(v, Style.texte(m.mot, 23, Style.GRIS, Style.fin))
 		"peintures":
 			for id in Peaux.LISTE:
 				var a := Etat.a("peaux", id)
@@ -473,13 +483,13 @@ func _page_atelier() -> void:
 				var n := Etat.niveau(id)
 				var mx: int = AMELIO[id][2]
 				var b := _bouton("%s   %s%s" % [AMELIO[id][0], "●".repeat(n), "○".repeat(mx - n)], func() -> void: _achete(id), 36, v)
-				v.add_child(Style.texte("%s   %s" % [AMELIO[id][1], "au maximum" if n >= mx else "%d éclats" % prix(id)], 23, Style.GRIS if n >= mx or int(Etat.d.eclats) >= prix(id) else Style.ROUGE, Style.fin))
+				_mot(v, Style.texte("%s   %s" % [AMELIO[id][1], "au maximum" if n >= mx else "%d éclats" % prix(id)], 23, Style.GRIS if n >= mx or int(Etat.d.eclats) >= prix(id) else Style.ROUGE, Style.fin))
 				b.disabled = n >= mx
 		"objets":
 			for id in Decouvertes.OBJETS:
 				var o: Dictionary = Decouvertes.OBJETS[id]
 				_bouton("%s   ×%d" % [o.nom, int(Etat.d.sac.get(id, 0))], func() -> void: _achete_objet(id), 36, v)
-				v.add_child(Style.texte("%s   15 éclats" % o.mot, 23, Style.GRIS, Style.fin))
+				_mot(v, Style.texte("%s   15 éclats" % o.mot, 23, Style.GRIS, Style.fin))
 	var c := _colonne(Vector2(120, size.y - 150))
 	_bouton("Repartir", func() -> void: _pile.clear(); ferme(), 40, c)
 	# le drone sur son plateau
@@ -503,12 +513,20 @@ func _page_atelier() -> void:
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0, 0, 0, 0)
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.5, 0.6, 0.7)
-	env.environment.ambient_light_energy = 0.5
+	var ci := ProceduralSkyMaterial.new()           # un ciel de studio, seulement pour les reflets
+	ci.sky_top_color = Color(0.75, 0.82, 0.92)
+	ci.sky_horizon_color = Color(0.10, 0.12, 0.15)
+	ci.ground_horizon_color = Color(0.10, 0.10, 0.11)
+	ci.ground_bottom_color = Color(0.30, 0.20, 0.12)
+	ci.sky_curve = 0.35
+	env.environment.sky = Sky.new()
+	env.environment.sky.sky_material = ci
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.environment.ambient_light_energy = 1.1
 	env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_apercu.add_child(env)
-	for l in [[Vector3(-35, 40, 0), Color(1.0, 0.85, 0.65), 2.6], [Vector3(-20, -130, 0), Color(0.45, 0.65, 1.0), 1.8], [Vector3(30, 170, 0), Color(1, 1, 1), 0.5]]:
+	for l in [[Vector3(-35, 40, 0), Color(1.0, 0.88, 0.72), 4.5], [Vector3(-20, -130, 0), Color(0.55, 0.72, 1.0), 3.2], [Vector3(30, 170, 0), Color(1, 1, 1), 1.4]]:
 		var x := DirectionalLight3D.new()
 		x.rotation_degrees = l[0]
 		x.light_color = l[1]
