@@ -45,7 +45,7 @@ func assemble(nom: String, sortie: String) -> void:
 		a[Mesh.ARRAY_COLOR] = f.get_buffer(ns * 16).to_color_array()
 		a[Mesh.ARRAY_CUSTOM0] = f.get_buffer(ns * 4)
 		a[Mesh.ARRAY_CUSTOM1] = f.get_buffer(ns * 4)
-		var drap := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+		var drap := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
 		if genre == 0:
 			var uv := f.get_buffer(ns * 8).to_vector2_array()
 			var lx: float = infos.lm[0]

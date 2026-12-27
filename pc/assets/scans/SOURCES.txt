@@ -1,0 +1,19 @@
+Modèles scannés : Poly Haven (polyhaven.com), licence CC0.
+rock_07
+rock_09
+stone_01
+boulder_01
+namaqualand_boulder_04
+namaqualand_boulder_05
+rock_moss_set_01
+rock_moss_set_02
+tree_stump_01
+tree_stump_02
+Barrel_01
+old_tyre
+metal_toolbox
+portable_generator
+propane_tank
+ammo_box
+plastic_crate_03
+wooden_ladder

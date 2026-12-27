@@ -111,6 +111,7 @@ def terrain():
         sol[i + 1] = float(np.percentile(v, 60))
         b["y"] = round(float(sol[i + 1]), 2)
     dist, (iz, ix) = distance_transform_edt(num == 0, return_indices=True)
+    pz, px_ = iz, ix
     w = np.clip(1 - (dist * PAS - 2.0) / 7, 0, 1); w = w * w * (3 - 2 * w)
     H = H * (1 - w) + (sol[num[iz, ix]] - .12) * w
     bati = num > 0
@@ -143,6 +144,17 @@ def terrain():
             w = w * w * (3 - 2 * w) * np.clip((np.arange(len(B)) - 20) / 60, 0, 1)[:, None] * np.clip((loin[:, j0:j1] - 3) / 5, 0, 1) * ~eau[r0:, j0:j1]
             B[:, j0:j1] = B[:, j0:j1] * (1 - w) + (cible - .1) * w
     H[r0:] = B
+    # le raccord a déplacé le sol sous les maisons du sud : chacune retrouve son palier sur le relief définitif
+    for i, b in enumerate(D["bati"]):
+        if b["hors"]:
+            continue
+        c = np.array(b["p"])
+        v = sols(H, np.concatenate([c, c.mean(0, keepdims=True)]))
+        if abs(float(np.percentile(v, 60)) + .12 - sol[i + 1]) > .3:      # seules celles dont le sol a vraiment bougé
+            sol[i + 1] = float(np.percentile(v, 60))
+            b["y"] = round(float(sol[i + 1]), 2)
+    w = np.clip(1 - (dist * PAS - 2.0) / 7, 0, 1); w = w * w * (3 - 2 * w)
+    H = H * (1 - w) + (sol[num[pz, px_]] - .12) * w
     return H.astype(np.float32), Hb, eau, niveau, route, terre, bati
 
 
@@ -480,6 +492,15 @@ if __name__ == "__main__":
     print("recharges", len(bornes))
     print("rivière", nt, "triangles, ponts", np_)
     json.dump({str(i): b["y"] for i, b in enumerate(D["bati"]) if "y" in b}, open(TMP / "cz_sols.json", "w"))
+    # profondeur des fondations : jusqu'au sol le plus bas autour de l'emprise, pour qu'aucun mur ne reste au-dessus du vide
+    from scipy.ndimage import minimum_filter
+    bas = minimum_filter(H, 3)
+    fond = {}
+    for i, b in enumerate(D["bati"]):
+        if "y" in b:
+            c = np.array(b["p"]); c = np.concatenate([c, (c + np.roll(c, 1, 0)) / 2])
+            fond[str(i)] = round(float(np.clip(b["y"] - sols(bas, c).min() + 1.2, 1.6, 12.0)), 1)
+    json.dump(fond, open(TMP / "cz_fond.json", "w"))
     np.save(TMP / "cz_H.npy", H); np.save(TMP / "cz_eau.npy", eau); np.save(TMP / "cz_niveau.npy", niveau.astype(np.float32))
     pl = json.load(open(baie("plan.json", 0)))
     mods = json.load(open(TMP / "cz_modules.json")) if (TMP / "cz_modules.json").exists() else []

@@ -22,6 +22,7 @@ ICI = Path(__file__).resolve().parent
 CASE = 128.0
 D = json.load(gzip.open(ICI / "correze/plan.json.gz", "rt"))
 SOLS = json.load(open("/tmp/pc/cz_sols.json"))
+FOND = json.load(open("/tmp/pc/cz_fond.json"))
 MAIRIE = (110.0, -6330.0)                       # entre la mairie et Saint-Martial
 PIERRES = [(1.0, .97, .90), (.92, .90, .86), (1.06, 1.0, .88), (.86, .84, .82), (1.02, .94, .84)]
 ENDUITS = [(.93, .88, .76), (.88, .84, .78), (.95, .92, .86), (.84, .78, .66), (.90, .80, .70), (.78, .80, .78)]
@@ -219,7 +220,7 @@ def batiment(M, b, o, mods, routes, al):
         d = (bb - a) / L
         nrm = np.array([-d[1], 0, d[0]])                        # vers le dehors
         uu = np.array([d[0], 0, d[1]])
-        M.mur(a, bb, y0 - 1.6, y0, ep, (), avant=fa if pierre or genre == "hangar" else Mat("pierre", "mousse", .3), arriere=Mat("beton"), chant=fa)
+        M.mur(a, bb, y0 - b.get("fond", 1.6), y0, ep, (), avant=fa if pierre or genre == "hangar" else Mat("pierre", "mousse", .3), arriere=Mat("beton"), chant=fa)
         for k in range(niv):
             y = y0 + E * k
             t = []
@@ -341,7 +342,7 @@ def cellule(a):
     routes = unary_union([LineString(v["p"]) for v in D["voies"] if v["c"] not in ("rail",) and len(v["p"]) > 1 and LineString(v["p"]).distance(Point(o)) < 400]) if D["voies"] else Point(0, 0)
     out = []
     for k in ids:
-        b = dict(D["bati"][k], y=SOLS[str(k)])
+        b = dict(D["bati"][k], y=SOLS[str(k)], fond=FOND.get(str(k), 1.6))
         try:
             r = batiment(M, b, o, mods, routes, al)
         except Exception as e:

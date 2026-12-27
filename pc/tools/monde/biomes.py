@@ -85,6 +85,7 @@ def main():
     gy, gx = np.gradient(H, PAS); pente = np.hypot(gx, gy)
     B, idx, g, bio = pays(H, mer, cours)
     bois = MK[..., 0] > 110
+    libre0 = camp & (H > 2.0)                               # pour les rochers : les pentes raides comptent aussi
     camp &= (H > 3.2) & (pente < .6)
     ouvert = camp & ~bois
 
@@ -220,6 +221,7 @@ def main():
     T[..., 3] = np.minimum(T[..., 3], uniform_filter(camp.astype(np.float32), 3) ** 2)
     Image.fromarray((np.clip(T, 0, 1) ** np.array([1 / 2.2, 1 / 2.2, 1 / 2.2, 1], np.float32) * 255).astype(np.uint8), "RGBA").save(A / "biomes.png", compress_level=3)
 
+    rochers(H, pente, libre0, B, al)
     # ---------------------------------------------------------- arbres
     old = np.fromfile(TMP / "arbres_avant_biomes.bin", np.float32).reshape(-1, 6).copy()
     oi = ((old[:, 0] + DEMI) / PAS).astype(int).clip(0, N - 1); oj = ((old[:, 2] - Z0) / PAS).astype(int).clip(0, NT - 1)
@@ -267,6 +269,26 @@ def main():
     tt = np.stack([gaussian_filter(T[..., k], 2.5) for k in range(3)], -1) ** (1 / 2.2)
     c = c * (1 - f) + (tt * .55 + .05) * f
     Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).save(A / "carte.png")
+
+
+NB_ROCHERS = 16                                            # modèles scannés disponibles (scripts/scans.gd)
+
+
+def rochers(H, pente, libre, B, al):
+    """Blocs scannés : en chaos sur les pentes rocheuses, épars dans la lande, la garrigue, les alpages et les marais."""
+    amas = bruit(7, 31)
+    h = al.random((NT, N)).astype(np.float32)
+    p = np.where((pente > .24) & (pente < 1.0), .006 + .03 * (amas > 1.0), 0.0)
+    for b, q in ((LANDE, .0016), (GARRIGUE, .0026), (ALPAGE, .0018), (MARAIS, .0006), (PINEDE, .0006), (PREBOIS, .0003)):
+        p = np.maximum(p, np.where(B == b, q * (1 + 3 * (amas > 1.0)), 0))
+    j, i = np.nonzero((h < p) & libre)
+    n = len(j)
+    x = -DEMI + i * PAS + al.uniform(-1.4, 1.4, n); z = Z0 + j * PAS + al.uniform(-1.4, 1.4, n)
+    gros = al.random(n) ** 3
+    e = 1.0 + 4.0 * gros + 2.0 * (amas[j, i] > 1.3) * al.random(n)             # 0,6 à 5 : du caillou au bloc de la taille d'une voiture
+    t = np.stack([x, H[j, i], z, al.uniform(0, 6.283, n), e, al.integers(0, NB_ROCHERS, n)], 1).astype(np.float32)
+    t.tofile(A / "rochers.bin")
+    print("rochers", n)
 
 
 LIEUX_DITS = ["du Puy-Haut", "de la Combe-Noire", "des Trois-Bornes", "de Malepeyre", "du Mas-Vieux", "de Font-Claire", "des Aubes", "de la Sourde", "du Guet", "de Cantegril", "des Quatre-Vents",

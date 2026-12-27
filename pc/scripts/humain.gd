@@ -329,6 +329,17 @@ func construis() -> void:
 		_p(_casque, ModeleDrone.cyl(0.004, 0.012, 0.005, 8), Vector3(s * 0.07, 0.048, 0.0), acier)
 		_p(_casque, ModeleDrone.cyl(0.0035, 0.10, 0.0035, 8), Vector3(s * 0.082, 0.10, 0.0), sombre, Vector3(0, 0, s * -0.22))
 		_p(_casque, ModeleDrone.cyl(0.011, 0.03, 0.011, 12), Vector3(s * 0.096, 0.16, 0.0), mat(Color(0.55, 0.12, 0.07), 0.5), Vector3(0, 0, s * -0.22))
+	# le matériel du campement : des objets scannés (Poly Haven), posés autour de lui
+	for o in [["Barrel_01", Vector3(1.5, 0, 1.6), 0.4, 1.0], ["old_tyre", Vector3(1.15, 0.08, 2.2), 1.2, 1.0], ["metal_toolbox", Vector3(-0.75, 0, 0.35), 0.5, 1.0], ["portable_generator", Vector3(1.6, 0, -0.5), -0.6, 1.0],
+			["propane_tank", Vector3(2.2, 0, 0.1), 0.0, 1.0], ["ammo_box", Vector3(-0.45, 0, -0.75), 0.9, 1.6], ["plastic_crate_03", Vector3(0.95, 0, -0.9), 0.3, 1.0], ["tree_stump_01", Vector3(-1.9, 0, 0.6), 2.0, 0.8]]:
+		var s := Scans.scene(o[0])
+		if s:
+			s.position = o[1]
+			s.rotation.y = o[2]
+			if o[0] == "old_tyre":
+				s.rotation.x = PI / 2
+			s.scale = Vector3.ONE * float(o[3])
+			add_child(s)
 	# on ne traverse pas le pilote
 	var corps := StaticBody3D.new()
 	var forme := CollisionShape3D.new()

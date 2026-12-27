@@ -75,6 +75,9 @@ func batit(s: Sons, c: Commandes, par_image := true) -> void:
 	figures.drone = drone
 	add_child(lueurs)
 	lueurs.prepare(monde.peuple, monde.ciel)
+	scans = Scans.new()
+	add_child(scans)
+	scans.prepare()
 	for id in Baie.BORNES:
 		var b := Borne.new()
 		add_child(b)
@@ -332,6 +335,7 @@ func voyage(id: String) -> void:
 	drone.invincible = 1.0
 
 var oeil: Camera3D = null
+var scans: Scans
 var proche: Borne                 # la borne la plus proche : son faisceau monte dans le ciel, la mini-carte la montre toujours
 var _proche_t := 0.0
 
@@ -612,6 +616,7 @@ func _physics_process(dt: float) -> void:
 	# le sol sous le drone devient solide, tuile par tuile ; d'un coup après un saut de place
 	var saut := drone.global_position.distance_squared_to(_sol_vu) > 90.0 * 90.0
 	monde.relief.touche(drone.global_position, 130.0, saut)
+	scans.touche(drone.global_position)
 	_sol_vu = drone.global_position
 	pilote.protege = maxf(0.0, pilote.protege - dt)
 	_dernier_t = maxf(0.0, _dernier_t - dt)
