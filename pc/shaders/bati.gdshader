@@ -32,7 +32,7 @@ void vertex() {
 	if (avance > 0.0) {
 		vec3 v = CAMERA_POSITION_WORLD - wp;
 		float d = length(v);
-		VERTEX += (inverse(MODEL_MATRIX) * vec4(v * avance * smoothstep(20.0, 500.0, d), 0.0)).xyz;
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(v * avance * smoothstep(4.0, 220.0, d), 0.0)).xyz;
 	}
 	wn = MODEL_NORMAL_MATRIX * NORMAL;
 	wt = MODEL_NORMAL_MATRIX * TANGENT;

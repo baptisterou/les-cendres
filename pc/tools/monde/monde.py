@@ -21,7 +21,7 @@ RACINE = Path(__file__).resolve().parent.parent.parent
 A = RACINE / "assets/monde"
 N, PAS, DEMI = P.N, P.PAS, P.DEMI
 al = np.random.default_rng(52)
-for f in ("hauteur.bin", "masques.png"):                   # le relief d'origine, avant nos terrassements
+for f in () if "--garde" in sys.argv else ("hauteur.bin", "masques.png"):                   # le relief d'origine, avant nos terrassements
     b = Path("/tmp/pc") / ("brut_" + f)
     if not b.exists() or (A / f).stat().st_mtime > b.stat().st_mtime and not (A / "plan.json").exists():
         shutil.copy2(A / f, b)
@@ -347,6 +347,19 @@ def lieux():
     p("entrepot0", X - 40, Z - 30, 0, y=3.0); p("portique", X + 50, Z + 20, math.pi / 2, y=3.0)
     for k in range(3):
         pose(f"chalutier{k}", X - 60 + k * 26, Z + 40, .1, y=3.9)
+    # la zone industrielle des Forges
+    X, Z, y = 430, 1000, 8.0
+    p("haut_fourneau", X - 40, Z - 62, 0, y=y); p("usine", X - 105, Z + 48, 0, y=y); p("citernes", X + 60, Z - 60, 0, y=y); p("citernes", X + 130, Z - 62, .5, y=y)
+    p("cheminee", X - 152, Z + 12, 0, y=y); p("cheminee", X - 60, Z + 12, 0, y=y); p("cheminee", X - 162, Z - 66, 0, y=y)
+    p("pont_roulant", X + 16, Z + 8, 0, y=y); p("pont_roulant", X - 128, Z - 36, math.pi / 2, y=y)
+    p("entrepot0", X - 158, Z - 60 + 30, math.pi / 2, y=y) if False else None
+    p("entrepot1", X + 150, Z + 30, math.pi / 2, y=y); p("silo", X + 104, Z + 34, 0, y=y); p("silo", X + 104, Z + 46, 0, y=y); p("chateau_eau", X + 20, Z - 88, 0, y=y)
+    for k in range(16):
+        pose(("camion0", "camion1", "conteneur0", "conteneur3", "voiture3", "voiture7", "wagon2")[al.integers(7)], X + al.uniform(-180, 180), Z + al.uniform(-104, 104), al.uniform(0, 6), y=y, marge=1.5)
+    # le stade
+    p("stade", -1190, -560, 0, y=22.0)
+    for k in range(26):
+        pose(f"voiture{al.integers(8)}", -1190 + (k % 13 - 6) * 13 + al.uniform(-2, 2), -560 + (74 if k < 13 else -74) + al.uniform(-1, 1), al.normal(0, .1), y=22.0)
     # cité des Hautes-Voiles
     X, Z, y = -560, -1060, 44.0
     for k, (m, u, v, a) in enumerate((("barre0", -170, -70, 0), ("barre1", -95, -78, 0), ("barre0", -10, -70, 0), ("barre1", 75, -80, 0), ("barre2", 165, -64, 0), ("barre2", -150, 40, 0), ("barre1", -60, 46, 0), ("barre0", 40, 40, 0), ("barre1", 150, 30, .0))):
@@ -422,7 +435,7 @@ def lieux():
         p("relais_argos", x, z, 0, plat=True)
 
 
-RELAIS = [(-1180, 60), (150, 1010), (420, 380), (-330, -1130), (1520, 520), (-500, -1580), (1000, -400), (2080, -1840), (900, -2470), (-1750, -930), (1330, 1560), (2420, 1660)]
+RELAIS = [(-1180, 60), (150, 1010), (420, 380), (-330, -1130), (1520, 520), (-500, -1580), (1000, -400), (2080, -1840), (900, -2470), (-1750, -930), (1330, 1560), (2420, 1660), (300, 900), (-1330, -470)]
 
 
 def village(x, z, r, n, y, clocher):
@@ -801,6 +814,36 @@ def terrasse():
     print("terrassement", round(float(np.abs(H - H0).max()), 1), "m au plus")
 
 
+def carte():
+    """La carte du joueur : encre, papier bleu nuit, courbes de niveau."""
+    h = gaussian_filter(H, 1.2)
+    gy, gx = np.gradient(h, PAS)
+    om = np.clip(.5 - gx * .55 - gy * .55, 0, 1)
+    c = np.zeros((N, N, 3), np.float32)
+    terre = np.stack([.105 + om * .10, .150 + om * .11, .175 + om * .10], -1)
+    eau = np.stack([.030 + 0 * h, .062 + np.clip(h, -40, 0) * .0006, .095 + np.clip(h, -40, 0) * .0010], -1)
+    c = np.where((h > 0)[..., None], terre, eau)
+    f = (MK[..., 0] / 255.)[..., None] * (h > 0)[..., None]
+    c = c * (1 - .35 * f) + np.array([.08, .20, .15]) * .35 * f
+    niv = np.abs((h / 25) % 1 - .5) > .5 - np.clip(np.hypot(gx, gy) * PAS / 25 * .6, .012, .4)
+    c += (niv & (h > 6))[..., None] * .035
+    c[np.abs(h) < .6] = (.35, .55, .58)
+    im = Image.fromarray((np.clip(c, 0, 1) ** .8 * 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    px = lambda q: [((x + DEMI) / PAS, (z + DEMI) / PAS) for x, z in q]
+    for r in P.RAYONS:
+        d.line(px([P.polaire(r, a) for a in np.linspace(P.ANGLES[0], P.ANGLES[-1], 60)]), fill=(92, 112, 118), width=3)
+    for a in P.ANGLES:
+        d.line(px([P.polaire(P.RAYONS[0], a), P.polaire(P.RAYONS[-1], a)]), fill=(92, 112, 118), width=3)
+    for g in emprises:
+        q = px(g.exterior.coords)
+        if g.area > 40:
+            d.polygon(q, fill=(150, 160, 158))
+    for r in ROUTES.values():
+        d.line(px([(p[0], p[2]) for p in r["pts"]]), fill={"autoroute": (232, 176, 84), "rail": (170, 120, 110)}.get(r["nom"], (150, 168, 168)), width=5 if r["nom"] == "autoroute" else 3)
+    d.line(px(P.PONT), fill=(150, 168, 168), width=4)
+    im.save(A / "carte.png")
+
+
 if __name__ == "__main__":
     for nom, g in P.GRANDS.items():
         x, _, z = g["p"]
@@ -818,7 +861,7 @@ if __name__ == "__main__":
     for i in range(len(P.RAYONS) - 1):
         for j in range(len(P.ANGLES) - 1):
             dr.polygon(px(sum((list(s) for s in bord(i, j, TROT + 1)), [])), fill=0)
-    for nom in ("port", "gare", "chantier_naval"):
+    for nom in ("port", "gare", "chantier_naval", "forges"):
         x, z, a, b = P.PADS[nom][:4]
         dr.rectangle(px([(x - a, z - b), (x + a, z + b)]), fill=255)
     dr.rectangle(px([(-2490, -975), (-1410, -930)]), fill=255)
@@ -829,7 +872,7 @@ if __name__ == "__main__":
     for i in range(len(P.RAYONS) - 1):
         for j in range(len(P.ANGLES) - 1):
             dr.polygon(px(sum((list(s) for s in bord(i, j, TROT + 1)), [])), fill=int(al.integers(70, 165) if i < 5 else al.integers(20, 90)))
-    for nom in ("port", "gare", "chantier_naval"):
+    for nom in ("port", "gare", "chantier_naval", "forges"):
         x, z, a, b = P.PADS[nom][:4]
         dr.rectangle(px([(x - a, z - b), (x + a, z + b)]), fill=200)
     MK[..., 2] = np.minimum(MK[..., 2], gaussian_filter(np.asarray(ville, np.float32), 1.2)).astype(np.uint8)
@@ -839,6 +882,8 @@ if __name__ == "__main__":
     outils.cuis(M, "voies", .1, (384.0, 4000.0, 384.0), fins=False)
     d = {"objets": objets, "relais": RELAIS, "places": {f"{i},{j}": [float(v["c"][0]), sol(*v["c"]), float(v["c"][1]), v["cap"], v["g"] or ""] for (i, j), v in places.items()}}
     json.dump(d, open(A / "plan.json", "w"))
+    json.dump({r["nom"]: [[round(v, 1) for v in p] for p in r["pts"][::4]] for r in ROUTES.values()}, open(A / "routes.json", "w"))
+    carte()
     print("objets", sum(map(len, objets.values())), {k: len(v) for k, v in sorted(objets.items(), key=lambda t: -len(t[1]))})
     im = Image.new("RGB", (N, N), (200, 205, 190)); dr = ImageDraw.Draw(im)
     dr.bitmap((0, 0), Image.fromarray(((H < 0) * 255).astype(np.uint8)), (90, 130, 160)); dr.bitmap((0, 0), Image.fromarray(MK[..., 1]), (120, 110, 100))

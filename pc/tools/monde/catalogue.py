@@ -51,3 +51,6 @@ _a("arbre_pin", A, "pin", 605, t=(1.6, 1.45, 1.05)); _a("arbre_bouleau", A, "bou
 _a("arbre_platane", A, "feuillu", 607, h=15.0, feuille="buisson", ray=4.6, tronc=.36, n=130, taille=2.7)
 _a("arbre_palmier", A, "palmier", 608); _a("arbre_mort", A, "mort", 609)
 _a("arbre_buisson0", A, "buisson", 610); _a("arbre_buisson1", A, "buisson", 611, feuille="laurier", r=1.5); _a("arbre_buisson2", A, "buisson", 612, feuille="chene", r=1.9, n=24)
+
+for n in ("cheminee", "haut_fourneau", "citernes", "pont_roulant", "usine", "stade"):
+    _a(n, "usine", n, 700)

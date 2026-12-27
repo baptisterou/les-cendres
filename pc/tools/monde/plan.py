@@ -25,6 +25,8 @@ PADS = {
     "saint_loup": (-1720, -1890, 130, 100, 78.0, 110),
     "combe": (2300, 1720, 150, 120, 34.0, 120),
     "ferme": (2050, 2250, 160, 110, 26.0, 120),
+    "forges": (430, 1000, 190, 110, 8.0, 50),
+    "stade": (-1190, -560, 100, 84, 22.0, 90),
     "chantier_naval": (560, 1800, 110, 90, 3.0, 40),
 }
 # centre des grands lieux repris du jeu mobile (origine de leur repère)
