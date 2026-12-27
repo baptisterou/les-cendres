@@ -49,6 +49,8 @@ func batit(par_image := false) -> void:
 	o["voies"] = [[0, 0, 0, 0, 1, 1, 1, 1]]
 	if ResourceLoader.exists(DOS + "cz_voies.res"):
 		o["cz_voies"] = [[0, 0, 0, 0, 1, 1, 1, 1]]
+	if ResourceLoader.exists(DOS + "cz_murets.res"):
+		o["cz_murets"] = [[0, 0, 0, 0, 1, 1, 1, 1]]
 	for g in ["sanatorium", "centrale", "mirage"]:
 		if ResourceLoader.exists(DOS + "grand_%s.res" % g):
 			var p: Vector3 = Lieux.GRANDS[g]

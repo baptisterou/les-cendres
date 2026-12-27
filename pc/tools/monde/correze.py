@@ -303,6 +303,58 @@ def voies(H, eau, niveau):
     return ponts
 
 
+def murets(H, eau, route, terre):
+    """Chaque maison a son clos : un muret de pierre sèche autour du jardin, ouvert d'un portail, éboulé par endroits."""
+    import outils
+    from outils import Mat, Module
+    from shapely.geometry import Polygon
+    from shapely.strtree import STRtree
+    g = np.random.default_rng(1980)
+    M = Module(23)
+    M.densite = 1
+    pierre, mousse = Mat("pierre", "mousse", .30, (.90, .87, .80)), Mat("pierre", "mousse", .55, (.80, .80, .72))
+    libre = ~(binary_dilation(route > .3, iterations=1) | (terre > .3) | binary_dilation(eau, iterations=2))
+    polys = []
+    for b in D["bati"]:
+        if b.get("hors", True):
+            continue
+        p = Polygon(b["p"])
+        polys.append(p if p.is_valid else p.buffer(0))
+    arbre = STRtree(polys)
+    clos, n, long = [], 0, 0.0
+    for b, p in zip([b for b in D["bati"] if not b.get("hors", True)], polys):
+        if not 35 < p.area < 420 or g.random() < .12:
+            continue
+        j = p.minimum_rotated_rectangle.buffer(g.uniform(5, 10), join_style=2)
+        for k in STRtree(clos).query(j) if clos else []:   # les clos ne se chevauchent pas
+            j = j.difference(clos[k].buffer(.2))
+        if j.geom_type != "Polygon" or j.area < p.area * 1.5:
+            continue
+        clos.append(j)
+        c = np.array(j.exterior.coords)
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]
+        t = np.linspace(0, d[-1], max(4, int(d[-1] / 2.4) + 1))
+        q = np.stack([np.interp(t, d, c[:, 0]), np.interp(t, d, c[:, 1])], 1)
+        ok = libre[((q[:, 1] - Z0) / PAS).astype(int).clip(0, NZ - 1), ((q[:, 0] + DEMI) / PAS).astype(int).clip(0, N - 1)]
+        y = sols(H, q)
+        porte = g.integers(len(q))
+        haut = g.uniform(.8, 1.25)
+        for i in range(len(q) - 1):
+            if not (ok[i] and ok[i + 1]) or abs(i - porte) < 1 or g.random() < .07:
+                continue
+            m = (q[i] + q[i + 1]) / 2
+            if any(polys[k].distance(__import__("shapely").geometry.Point(m)) < 1.2 for k in arbre.query(__import__("shapely").geometry.Point(m).buffer(1.5))):
+                continue
+            dv = q[i + 1] - q[i]; L = float(np.hypot(*dv)); dv /= L
+            h = haut * (g.uniform(.35, .7) if g.random() < .14 else g.uniform(.92, 1.06))
+            y0, y1 = min(y[i], y[i + 1]) - .5, max(y[i], y[i + 1]) + h
+            M.boite((m[0], (y0 + y1) / 2, m[1]), (.5, y1 - y0, L + .06), mousse if g.random() < .3 else pierre, np.stack([np.array([-dv[1], 0, dv[0]]), [0, 1, 0], np.array([dv[0], 0, dv[1]])], 1), 4, faces="xXYzZ")
+            n += 1; long += L
+    outils.cuis(M, "cz_murets", .1, (384.0, 4000.0, 384.0), fins=False)
+    print("murets :", len(clos), "clos, %.1f km de mur" % (long / 1000), n, "tronçons")
+    return clos
+
+
 def norme3(v):
     return v / (np.linalg.norm(v) + 1e-9)
 
@@ -397,6 +449,8 @@ if __name__ == "__main__":
     carte(H, MK, eau)
     nt = riviere(H, eau, niveau)
     np_ = voies(H, eau, niveau) if "--sans-voies" not in sys.argv else 0
+    if "--sans-voies" not in sys.argv:
+        murets(H, eau, route, terre)
     bornes = recharges(H, eau, bati)
     json.dump(dict(lieux=[[l["nom"], l["p"][0], l["p"][1]] for l in D["lieux"]], bornes=bornes), open(A / "correze.json", "w"), ensure_ascii=False)
     print("recharges", len(bornes))
