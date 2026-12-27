@@ -55,7 +55,7 @@ func assemble(nom: String, sortie: String) -> void:
 		a[Mesh.ARRAY_INDEX] = f.get_buffer(ni * 4).to_int32_array()
 		tri += ni / 3
 		var m: ArrayMesh
-		if genre <= 2 and ni > 1500:
+		if (genre <= 2 or genre == 8) and ni > 1200:
 			var im := ImporterMesh.new()
 			im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, null, "", drap)
 			im.generate_lods(25.0, 60.0, [])

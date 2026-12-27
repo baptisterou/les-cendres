@@ -4,6 +4,7 @@ class_name Matieres
 static var _bati: ShaderMaterial
 static var feuilles: ShaderMaterial
 static var calques: ShaderMaterial
+static var arbres: ShaderMaterial
 static var _par_module := {}
 
 static func prepare() -> void:
@@ -17,6 +18,9 @@ static func prepare() -> void:
 	feuilles = ShaderMaterial.new()
 	feuilles.shader = load("res://shaders/feuilles.gdshader")
 	feuilles.set_shader_parameter("planche", load("res://assets/matieres/decoupes.png"))
+	arbres = ShaderMaterial.new()
+	arbres.shader = load("res://shaders/arbres.gdshader")
+	arbres.set_shader_parameter("planche", load("res://assets/matieres/decoupes.png"))
 	calques = ShaderMaterial.new()
 	calques.shader = load("res://shaders/calques.gdshader")
 	calques.set_shader_parameter("planche", load("res://assets/matieres/decoupes.png"))

@@ -98,7 +98,7 @@ def ecris(f, bloc, genre, v, tri, lum, c0, c1, u2=None):
     inv.reshape(-1, 3)[:, ::-1].astype(np.int32).tofile(f)
 
 
-def cuis(M, nom, qualite=.5, taille=None, garde=None, dos=SORTIE):
+def cuis(M, nom, qualite=.5, taille=None, garde=None, dos=SORTIE, fins=True):
     """Calcule la lumière et range les triangles. taille : découpe en blocs. garde(xyz) : triangles à garder."""
     t = time.time()
     d = dos / nom
@@ -159,7 +159,12 @@ def cuis(M, nom, qualite=.5, taille=None, garde=None, dos=SORTIE):
                         ecris(f, bl, 0, v, tri, np.full((len(v), 4), 255, np.uint8), c0, ids, uv2)
                     else:
                         q = dans("P", tri)
-                        ecris(f, bl, 1, v, tri[~q], lum, c0, ids)
+                        fin = np.zeros(len(tri), bool)       # petits détails des grands objets : cachés de loin
+                        if np.linalg.norm(b - a) > 14 and fins:
+                            w = v[tri][:, :, :3]
+                            fin = ~q & (np.linalg.norm(np.cross(w[:, 1] - w[:, 0], w[:, 2] - w[:, 0]), axis=1) < .4)
+                        ecris(f, bl, 1, v, tri[~q & ~fin], lum, c0, ids)
+                        ecris(f, bl, 8, v, tri[fin], lum, c0, ids)
                         ecris(f, bl, 2, v, tri[q], lum, c0, ids)
                 else:
                     c0 = np.concatenate([u8(v[:, 11:14] / 1.3), u8(v[:, 14:15])], 1)

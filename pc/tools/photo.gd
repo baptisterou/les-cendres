@@ -15,6 +15,10 @@ func _initialize() -> void:
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	root.add_child(cam)
 	await process_frame
+	var t0 := Time.get_ticks_msec()
+	monde.peuple.batit()
+	monde.peuple.portee(150.0)
+	print("bâti en ", Time.get_ticks_msec() - t0, " ms")
 	monde.ciel.avance = false
 	cam.make_current()
 	root.use_taa = true

@@ -24,8 +24,7 @@ func _initialize() -> void:
 			for g in b:
 				var mi := MeshInstance3D.new()
 				mi.mesh = b[g]
-				mi.material_override = Matieres.bati(m) if g <= 2 else (Matieres.feuilles if g <= 4 else Matieres.calques)
-				mi.set_instance_shader_parameter("peint", Color(.93, .70, .52, 1))
+				mi.material_override = Matieres.bati(m) if g <= 2 or g == 8 else ((Matieres.arbres if v[0].begins_with("arbre") else Matieres.feuilles) if g <= 4 else Matieres.calques)
 				n.add_child(mi)
 		var c := deg_to_rad(float(v[2]))
 		var but := Vector3(0, float(v[4]), 0) if v.size() < 9 else Vector3(float(v[6]), float(v[7]), float(v[8]))

@@ -54,7 +54,9 @@ vec3 air(vec3 d, vec3 s, float force) {
 		vec3 t = exp(-(BR * (odr + lr) + BM * 1.1 * (odm + lm) + vec3(0.65e-6, 1.9e-6, 0.085e-6) * (odr + lr)));
 		R += t * hr * ombre; M += t * hm * ombre;
 	}
-	return (R * BR * pr + M * BM * pm) * force;
+	vec3 c = (R * BR * pr + M * BM * pm) * force;
+	c.g = min(c.g, 0.515 * (c.r + c.b));          // sans quoi l'horizon verdit
+	return c;
 }
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 

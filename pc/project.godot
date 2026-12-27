@@ -81,6 +81,10 @@ g_soleil_coul={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+g_oeil={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 g_drone={
 "type": "vec4",
 "value": Vector4(0, -999, 0, 0)

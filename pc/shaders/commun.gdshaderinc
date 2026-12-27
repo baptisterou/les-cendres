@@ -4,6 +4,7 @@ global uniform float g_mouille;      // 0 sec, 1 pluie battante
 global uniform float g_vent;
 global uniform vec3 g_rebond;        // lumière du soleil renvoyée par les murs et le sol
 global uniform vec3 g_soleil_dir;
+global uniform vec3 g_oeil;          // position de la caméra
 global uniform vec4 g_drone;         // position, souffle des hélices
 global uniform sampler2D g_hauteur : filter_linear, repeat_enable;
 global uniform sampler2D g_normale : filter_linear_mipmap, repeat_enable;
@@ -18,7 +19,7 @@ vec2 miroir(vec2 p) {
 	return min(q, 4.0 * DEMI - q) - DEMI;
 }
 vec2 uv_monde(vec2 p) {
-	return ((miroir(p) + DEMI) / PAS + 0.5) / 2048.0;
+	return clamp(((miroir(p) + DEMI) / PAS + 0.5) / 2048.0, vec2(0.00026), vec2(0.99974));
 }
 float relief(vec2 p) {
 	// vers l'ouest et le sud, la terre plonge et laisse la mer ouverte

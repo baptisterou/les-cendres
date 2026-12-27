@@ -44,3 +44,10 @@ for n in ("grande_roue", "roue", "montagnes_russes", "manege", "autos", "chapite
 for i in range(3):
     _a(f"nacelle{i}", "lieux", "nacelle", 520 + i, i=i)
 _a("avion0", "lieux", "avion", 530, genre=0); _a("avion1", "lieux", "avion", 531, genre=1)
+A = "arbres"
+_a("arbre_sapin0", A, "sapin", 601, h=19.0, t=(1.55, 1.45, 1.2)); _a("arbre_sapin1", A, "sapin", 602, h=13.0, t=(1.9, 1.6, 1.05))
+_a("arbre_chene0", A, "feuillu", 603, h=13.0); _a("arbre_chene1", A, "feuillu", 604, h=10.0, ray=4.0, t=(1.25, 1.0, .62), n=100, taille=2.3)
+_a("arbre_pin", A, "pin", 605, t=(1.6, 1.45, 1.05)); _a("arbre_bouleau", A, "bouleau", 606)
+_a("arbre_platane", A, "feuillu", 607, h=15.0, feuille="buisson", ray=4.6, tronc=.36, n=130, taille=2.7)
+_a("arbre_palmier", A, "palmier", 608); _a("arbre_mort", A, "mort", 609)
+_a("arbre_buisson0", A, "buisson", 610); _a("arbre_buisson1", A, "buisson", 611, feuille="laurier", r=1.5); _a("arbre_buisson2", A, "buisson", 612, feuille="chene", r=1.9, n=24)

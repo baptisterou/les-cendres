@@ -6,13 +6,18 @@ uniform sampler2DArray couleurs : source_color, filter_linear_mipmap_anisotropic
 uniform sampler2DArray reliefs : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bruit : filter_linear_mipmap, repeat_enable;
 uniform sampler2D lumiere : filter_linear, repeat_disable, hint_default_white;
-instance uniform vec4 peint : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // teinte de l'enduit
+uniform float enduit = 0.0;    // 1 : chaque bâtiment tire sa couleur d'enduit au sort
+
+uniform float avance = 0.0;   // les chaussées passent devant le relief simplifié du lointain
 
 varying vec3 wp;
 varying vec3 wn;
 varying vec3 wt;
 varying vec4 teinte;
 varying vec3 lum;
+varying flat vec3 peint;
+
+const vec3 CREPIS[10] = vec3[](vec3(0.85, 0.60, 0.34), vec3(0.75, 0.39, 0.21), vec3(0.60, 0.71, 0.60), vec3(0.85, 0.75, 0.54), vec3(0.45, 0.60, 0.71), vec3(0.79, 0.48, 0.45), vec3(0.67, 0.57, 0.30), vec3(0.57, 0.34, 0.25), vec3(0.89, 0.83, 0.71), vec3(0.34, 0.51, 0.45));
 varying flat vec3 ids;
 
 const float RUG[32] = float[](0.88, 0.90, 0.92, 0.55, 0.92, 0.28, 0.30, 0.55, 0.42, 0.85, 0.80, 0.42, 0.45, 0.95, 0.95, 0.98, 0.95, 0.92, 0.88, 0.95, 0.92, 0.35, 0.80, 0.45,
@@ -24,11 +29,18 @@ vec3 decode(vec3 c) { c *= c; return c * c * 8.0; }
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (avance > 0.0) {
+		vec3 v = CAMERA_POSITION_WORLD - wp;
+		float d = length(v);
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(v * avance * smoothstep(20.0, 500.0, d), 0.0)).xyz;
+	}
 	wn = MODEL_NORMAL_MATRIX * NORMAL;
 	wt = MODEL_NORMAL_MATRIX * TANGENT;
 	teinte = vec4(CUSTOM0.rgb * 1.3, CUSTOM0.a);
 	ids = floor(CUSTOM1.rgb * 255.0 + 0.5);
 	lum = COLOR.rgb;
+	vec3 or = MODEL_MATRIX[3].xyz;
+	peint = mix(vec3(0.8), CREPIS[int(fract(sin(dot(floor(or.xz), vec2(12.99, 78.23))) * 43758.5) * 9.999)], enduit);
 }
 
 void fragment() {
@@ -43,7 +55,7 @@ void fragment() {
 	vec3 g1 = texture(bruit, q * 0.047).rgb;
 	vec3 g2 = texture(bruit, q * 0.31 + 0.37).rgb;
 	vec3 te = teinte.rgb;
-	if (ia == 28) te *= mix(vec3(1.0), peint.rgb * 1.25, peint.a);
+	if (ia == 28) te *= peint * 1.25;
 	ca *= te * (0.80 + 0.42 * g1.b);
 	float rug = RUG[ia];
 	float met = MET[ia];
@@ -71,7 +83,7 @@ void fragment() {
 	ca *= mix(1.0, 0.66, mo);
 	rug = mix(rug, rug * 0.55, mo);
 	if (n0.y > 0.85) {
-		float eau = smoothstep(0.60, 0.68, g1.g * 0.75 + g2.g * 0.25 - ra.b * 0.06 + mo * 0.30);
+		float eau = smoothstep(0.66, 0.73, g1.g * 0.75 + g2.g * 0.25 - ra.b * 0.06 + mo * 0.34);
 		vec3 ne = vec3(0.0, 1.0, 0.0);
 		if (mo > 0.2 && -VERTEX.z < 30.0) { float o = ondes(wp.xz * 3.1, g_temps * 1.8); ne = normalize(vec3(o * 0.12, 1.0, o * 0.09)); }
 		n = normalize(mix(n, ne, eau * 0.94));
