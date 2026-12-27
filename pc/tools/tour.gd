@@ -89,7 +89,7 @@ func v_arene(_a) -> void:
 	await attends(26)
 
 func _la(ch: int, h: float, c: Vector3, dir: float, dist: float, haut: float) -> void:
-	await entre(ch)
+	await entre(ch, {"faits": {"arme": true, "radio": true, "roue": true, "phare": true, "eau": true}, "relais": Baie.QUARTIERS.keys()} if ch > 20 else {"zones": Baie.ZONES.keys()} if h > 20.0 else {})
 	jeu.partie.monde.ciel.heure = h
 	jeu.partie.monde.ciel.avance = false
 	jeu.partie.recit._heure = -1.0
@@ -109,3 +109,9 @@ func v_peinte(a) -> void:    # peinte:numéro:heure:recul
 		var n := tr.basis * -Vector3(b[2][0], b[2][1], b[2][2])
 		dir = atan2(n.x, n.z)
 	await _la(8, float(a[2]), c, dir, float(a[3]), 1.0)
+func v_q(a) -> void:         # q:quartier:chapitre:heure:direction:distance:hauteur
+	await _la(int(a[2]), float(a[3]), Baie.v2(Baie.QUARTIERS[a[1]].c), deg_to_rad(float(a[4])), float(a[5]), float(a[6]))
+func v_z(a) -> void:         # z:terrain:heure:direction:distance:hauteur
+	await _la(8, float(a[2]), Baie.v2(Baie.ZONES[a[1]].c), deg_to_rad(float(a[3])), float(a[4]), float(a[5]))
+	jeu.partie.drone.tangage = deg_to_rad(float(a[6]) if a.size() > 6 else 0.0)
+	await attends(5)

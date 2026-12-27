@@ -198,7 +198,7 @@ func _page_reglages() -> void:
 	_entete("Réglages")
 	var g := _colonne(Vector2(120, 200), 760, 2)
 	var d := _colonne(Vector2(1000, 200), 760, 2)
-	_choix(g, "Image", "qualite", ["Légère", "Équilibrée", "Belle", "Extrême"], func() -> void: jeu.applique_qualite())
+	_choix(g, "Image", "qualite", ["Légère", "Équilibrée", "Belle", "Extrême"], func() -> void: Etat.r.choisie = true; jeu.applique_qualite())
 	_choix(g, "Netteté", "echelle", [0.6, 0.75, 0.9, 1.0], func() -> void: jeu.applique_qualite(), ["60 %", "75 %", "90 %", "100 %"])
 	_choix(g, "Écran", "fenetre", [false, true], func() -> void: jeu.applique_ecran(), ["Plein écran", "Fenêtre"])
 	_choix(g, "Synchro verticale", "vsync", [true, false], func() -> void: jeu.applique_ecran(), ["Oui", "Non"])
@@ -290,7 +290,7 @@ func _page_carte() -> void:
 	_texte("La baie", Vector2(80, 70), 60, Style.BLANC, Style.gras)
 	_texte("Elle revit à %d %%" % int(p.part() * 100.0), Vector2(82, 142), 28, Style.ORANGE, Style.fin)
 	var y := 210
-	for l in [["Quartiers rallumés", "%d / 15" % Etat.d.relais.size()], ["Bornes ouvertes", "%d / %d" % [Etat.d.bornes.size(), Baie.BORNES.size()]], ["Voix retrouvées", "%d / 52" % Etat.d.echos.size()], ["Baleines peintes", "%d / 12" % Etat.d.baleines.size()], ["Peintures", "%d / %d" % [Etat.d.peaux.size(), Peaux.LISTE.size()]], ["Éclats", Hud.nombre(int(Etat.d.eclats))]]:
+	for l in [["Quartiers rallumés", "%d / 15" % Etat.d.relais.size()], ["Bornes ouvertes", "%d / %d" % [Etat.d.bornes.size(), Baie.BORNES.size()]], ["Terrains conquis", "%d / %d" % [Etat.d.zones.size(), Baie.ZONES.size()]], ["Voix retrouvées", "%d / 52" % Etat.d.echos.size()], ["Baleines peintes", "%d / 12" % Etat.d.baleines.size()], ["Peintures", "%d / %d" % [Etat.d.peaux.size(), Peaux.LISTE.size()]], ["Éclats", Hud.nombre(int(Etat.d.eclats))]]:
 		_texte(l[0], Vector2(82, y), 26, Style.GRIS, Style.fin)
 		var v := _texte(l[1], Vector2(340, y), 26, Style.BLANC, Style.demi)
 		v.size.x = 130
@@ -306,6 +306,9 @@ func _page_carte() -> void:
 			_repere(p.mats[q].position, Style.ROUGE, 9, Baie.QUARTIERS[q].nom if Etat.a("quartiers", q) else "?", Callable())
 	for i in p.courses.departs.size():
 		_repere(p.courses.departs[i].global_position, Color(0.55, 0.75, 1.0), 6, Courses.L[i].nom, Callable())
+	for id in Baie.ZONES:                          # terrains de vol : pleins une fois conquis
+		if Etat.a("quartiers", "z_" + id):
+			_repere(Baie.v2(Baie.ZONES[id].c), Terrains.OR if Etat.a("zones", id) else Color(0.62, 0.50, 0.30), 6, Baie.ZONES[id].nom, Callable())
 	if Etat.a("relais", "stade"):
 		_repere(p.arene.centre, Color(1.0, 0.45, 0.7), 10, "L'arène", Callable())
 	for id in p.bornes:

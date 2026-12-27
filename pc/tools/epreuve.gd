@@ -193,6 +193,118 @@ func e_chemin(a) -> void:
 			if pere.size() > 900000: break
 		print("course ", a[1], " porte ", a[k], " : ", "passage de %d pas de 0,7 m" % n if trouve else "AUCUN passage", " pour ", snappedf(de.distance_to(vers), 0.1), " m")
 
+## terrains : chaque lumière est-elle dans le vide, et peut-on aller de l'une à l'autre ?
+func e_terrains(_a) -> void:
+	var esp := p.get_world_3d().direct_space_state
+	var f := PhysicsShapeQueryParameters3D.new()
+	var sp := SphereShape3D.new(); sp.radius = 0.7
+	f.shape = sp; f.collision_mask = 1
+	for id in Baie.ZONES:
+		var z: Dictionary = Baie.ZONES[id]
+		var pris := []; var coupes := []; var bas := []
+		for i in z.pts.size():
+			f.transform = Transform3D(Basis(), z.pts[i])
+			if not esp.intersect_shape(f, 1).is_empty(): pris.append(i)
+			if z.pts[i].y < maxf(Relief.hauteur(z.pts[i].x, z.pts[i].z), 0.0) + 1.0 and id != "base": bas.append(i)
+			if i > 0 and z.jeu in ["fil", "fuyard"]:
+				var h := esp.intersect_ray(PhysicsRayQueryParameters3D.create(z.pts[i - 1], z.pts[i], 1))
+				if not h.is_empty(): coupes.append(i)
+		var b := ""
+		if z.has("borne"):
+			f.transform = Transform3D(Basis(), p.bornes["z_" + id].centre())
+			b = "borne " + ("BOUCHÉE" if not esp.intersect_shape(f, 1).is_empty() else "libre")
+		print("%-11s %-8s %2d points  dans un mur %s  sous terre %s  coupés %s  %s" % [id, z.jeu, z.pts.size(), pris, bas, coupes, b])
+
+func _libre(o: Vector3, r := 0.5) -> bool:
+	var f := PhysicsShapeQueryParameters3D.new()
+	var sp := SphereShape3D.new(); sp.radius = r
+	f.shape = sp; f.collision_mask = 1; f.transform = Transform3D(Basis(), o)
+	return p.get_world_3d().direct_space_state.intersect_shape(f, 1).is_empty()
+func _droit(a: Vector3, b: Vector3) -> bool:
+	var n := int(a.distance_to(b) / 0.8) + 1
+	for i in n + 1:
+		if not _libre(a.lerp(b, float(i) / n), 0.6): return false
+	return true
+## itinéraire sans collision, au mètre près ; vide si aucun passage
+func _route(a: Vector3, b: Vector3) -> Array:
+	if _droit(a, b): return [b]
+	var tas := {0: [Vector3i.ZERO]}; var pere := {Vector3i.ZERO: null}; var cout := {Vector3i.ZERO: 0}
+	var pas := 1.0; var n := 0
+	while not tas.is_empty() and n < 60000:
+		var k: int = tas.keys().min()
+		var c: Vector3i = tas[k].pop_back()
+		if tas[k].is_empty(): tas.erase(k)
+		var o := a + Vector3(c) * pas
+		if o.distance_to(b) < 2.0:
+			var l := [b]; var q = c
+			while q != null: l.append(a + Vector3(q) * pas); q = pere[q]
+			l.reverse()
+			var r := []; var i := 0
+			while i < l.size() - 1:                # on coupe au plus droit
+				var j := mini(l.size() - 1, i + 24)
+				while j > i + 1 and not _droit(l[i], l[j]): j -= 1
+				r.append(l[j]); i = j
+			return r
+		for v in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+			var q: Vector3i = c + v; n += 1
+			if pere.has(q): continue
+			var w := a + Vector3(q) * pas
+			if not _libre(w, 0.6): continue
+			pere[q] = c; cout[q] = cout[c] + 1
+			var e: int = cout[q] + int(w.distance_to(b) / pas * 1.6)
+			if not tas.has(e): tas[e] = []
+			tas[e].append(q)
+	return []
+
+## jouer:terrain:terrain… : le pilote automatique gagne-t-il chaque terrain, en combien de temps ?
+func e_jouer(a) -> void:
+	for id in Array(a).slice(1):
+		var z: Dictionary = Baie.ZONES[id]
+		var T := p.terrains
+		var gagne := [false]; var rates := [0]
+		var f := func(_i) -> void: gagne[0] = true
+		var g := func(_i) -> void: rates[0] += 1
+		T.reussi.connect(f); T.eteint.connect(g)
+		var dep: Vector3 = z.pts[0] + (z.pts[0] - z.pts[1]).normalized() * 9.0 if z.pts.size() > 1 else Baie.v2(z.c, 40.0) + Vector3(z.r * 0.6, 0, 0)
+		if not _libre(dep, 0.8): dep = z.pts[0] + Vector3.UP * 14.0
+		if not _libre(dep, 0.8): dep = z.pts[0]
+		d.place(dep, 0.0); d.fige = false; chocs = 0; morts = 0
+		await tic(20)
+		var t := 0.0; var route := []; var vise_i := -1; var bloc := 0.0; var pire := 0.0; var sauts := 0; var pris := {}
+		while not gagne[0] and t < 75.0:
+			await tic(); t += dt(); bloc += dt()
+			d.coque = d.coque_max()
+			if gagne[0] or T.ici != id and t < 1.0: continue
+			if z.jeu in ["fil", "nuee", "pose"]:
+				var i := T._nb
+				if z.jeu != "fil":
+					if vise_i >= 0 and not T._pris.has(vise_i): i = vise_i
+					else:
+						i = -1; var m := 1e9
+						for k in z.pts.size():
+							if not T._pris.has(k) and z.pts[k].distance_to(d.global_position) < m: m = z.pts[k].distance_to(d.global_position); i = k
+				if i < 0 or i >= z.pts.size(): continue
+				if i != vise_i:
+					vise_i = i; bloc = 0.0
+					route = _route(d.global_position, z.pts[i])
+					if route.is_empty(): route = [z.pts[i]]; pris[i] = true
+			elif z.jeu == "fuyard":
+				if bloc > 0.5: bloc = 0.0; route = _route(d.global_position, T._boules[0].global_position)
+				if route.is_empty(): route = [T._boules[0].global_position]
+			elif z.jeu == "ras":
+				var an := t * 0.16
+				route = [Baie.v2(z.c + Vector2(cos(an), sin(an)) * z.r * (0.88 if id == "noye" else 0.80), 3.0)]
+			else: break
+			while route.size() > 1 and d.global_position.distance_to(route[0]) < 1.6: route.pop_front()
+			var c: Vector3 = route[0]
+			var e := vise(c, 5.0); var l := d.global_position.distance_to(c)
+			var cale: float = clampf(l / 3.0, 0.0, 1.0) if z.jeu == "pose" and route.size() == 1 else 1.0
+			d.cmd_va = Vector2(0, clampf(1.15 - e * 1.4, 0.05, 1.0) * (1.0 if l > 14 or z.jeu in ["ras", "fuyard"] else 0.55) * cale)
+			if bloc > 14.0 and vise_i >= 0: sauts += 1; d.place(z.pts[vise_i], d.cap); bloc = 0.0
+		lache()
+		T.reussi.disconnect(f); T.eteint.disconnect(g)
+		print("jouer %-11s %-8s %s en %4.1f s  éteint %d fois  chocs %d  casses %d  coincé %d  sans passage %s" % [id, z.jeu, "GAGNÉ" if gagne[0] else "perdu à %.0f / %.0f" % [maxf(T.fait, maxf(T._nb, T._pris.size())), T.but], t, rates[0], chocs, morts, sauts, pris.keys()])
+
 func presse(a: String) -> void:
 	for x in [true, false]:
 		var e := InputEventAction.new(); e.action = a; e.pressed = x

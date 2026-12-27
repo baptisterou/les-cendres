@@ -27,6 +27,11 @@ func construis(cle: String) -> void:
 	infos = Baie.BORNES[cle]
 	position = Baie.v2(infos.p)
 	var gris := metal(Color(0.16, 0.18, 0.19))
+	if Relief.hauteur(position.x, position.z) < 0.0:       # en mer : un radeau, haubané sur quatre fûts
+		position.y = 1.0
+		piece(self, ModeleDrone.boite(7.0, 0.5, 7.0), Vector3(0, -0.25, 0), metal(Color(0.34, 0.27, 0.19), 0.0, 0.9))
+		for k in 4:
+			piece(self, ModeleDrone.cyl(0.75, 1.5, 0.75, 16), Vector3(2.8 * (1 if k % 2 else -1), -0.9, 2.8 * (1 if k < 2 else -1)), metal(Color(0.75, 0.32, 0.12), 0.2, 0.7))
 	var clair := metal(Color(0.78, 0.76, 0.68), 0.3, 0.6)
 	_mat = StandardMaterial3D.new()
 	_mat.albedo_color = Color.BLACK
@@ -59,7 +64,7 @@ func regle(o: bool, verrou := false) -> void:
 	ouverte = o
 	var c := Color(0.25, 1.0, 0.78) if o else (Color(1.0, 0.16, 0.08) if verrou else Color(1.0, 0.72, 0.30))
 	_mat.emission = c
-	_mat.emission_energy_multiplier = 2.2 if o else 1.2
+	_mat.emission_energy_multiplier = 3.4 if o else 1.3
 	_lum.light_color = c
 	_lum.light_energy = 2.2 if o else 0.6
 	_trait.material_override.set_shader_parameter("coul", c)

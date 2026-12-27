@@ -13,6 +13,8 @@ def un(a):
     mod, f, k, graine = catalogue.MODULES[nom]
     M = outils.Module(graine)
     getattr(importlib.import_module(mod), f)(M, **k)
+    if "--compte" in sys.argv:
+        print(nom, {c: sum(map(len, getattr(M, c).t)) if hasattr(getattr(M, c), "t") else 0 for c in "SPDG"}, flush=True); return
     outils.cuis(M, nom, .12 if vite else .45)
 
 

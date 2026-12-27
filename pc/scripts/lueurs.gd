@@ -41,6 +41,9 @@ func prepare(p: Peuple, c: Ciel) -> void:
 			var q := Baie.quartier(t.origin)
 			if nom in ["caravane_odette", "guerite", "maison_gardien", "camionnette"]:
 				q = "toujours"
+			elif q == "":                     # un terrain de vol se rallume quand on l'a conquis ; un sur deux des petits lieux veille encore
+				var z := Baie.zone(t.origin)
+				q = "z_" + z if z != "" else "toujours" if hash(t.origin) % 2 and nom in Lieux.VEILLENT else ""
 			for f in l:
 				_feux.append({"p": t * Vector3(f.p[0], f.p[1], f.p[2]), "c": Color(f.c[0], f.c[1], f.c[2]), "r": f.r, "f": f.f, "q": q, "v": 1.0 if hash(t.origin) % 9 else 0.0})
 			for a in am:

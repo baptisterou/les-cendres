@@ -435,6 +435,310 @@ def lieux():
         p("relais_argos", x, z, 0, plat=True)
 
 
+# ------------------------------------------------------------------ terrains de vol : un par vide de la carte
+clairieres = []                                            # sans arbres
+PISTE = []                                                 # tracé du circuit, dessiné avec les voies
+RUISSEAU = [(2950, -2380), (2810, -2210), (2880, -2030), (2770, -1880), (2860, -1700), (2720, -1560), (2790, -1380), (2690, -1230), (2760, -1080), (2690, -940)]
+
+
+def plateau(x, z, a, b, y=None, doux=50, rond=False):
+    """Aplanit le relief d'origine autour d'un lieu. Rend l'altitude."""
+    y = sol(x, z) if y is None else y
+    i0, i1 = (max(0, int((v + DEMI) / PAS)) for v in (x - a - doux, x + a + doux)); j0, j1 = (max(0, int((v + DEMI) / PAS)) for v in (z - b - doux, z + b + doux))
+    X, Z = np.meshgrid(-DEMI + np.arange(i0, min(i1, N - 1) + 1) * PAS, -DEMI + np.arange(j0, min(j1, N - 1) + 1) * PAS)
+    d = np.hypot(X - x, Z - z) - a if rond else np.hypot(np.maximum(abs(X - x) - a, 0), np.maximum(abs(Z - z) - b, 0))
+    w = np.clip(1 - d / doux, 0, 1); w = w * w * (3 - 2 * w)
+    h = H[j0:j0 + X.shape[0], i0:i0 + X.shape[1]]
+    h[:] = h * (1 - w) + y * w
+    clairieres.append(Polygon([(x - a, z - b), (x + a, z - b), (x + a, z + b), (x - a, z + b)]))
+    return y
+
+
+def _relief(f, x, z, r):
+    i0, i1, j0, j1 = (int(np.clip((v + DEMI) / PAS, 0, N)) for v in (x - r, x + r, z - r, z + r))
+    X, Z = np.meshgrid(-DEMI + np.arange(i0, i1) * PAS, -DEMI + np.arange(j0, j1) * PAS)
+    H[j0:j1, i0:i1] = f(H[j0:j1, i0:i1], X, Z)
+
+
+def gorges():
+    """Un défilé taillé dans la montagne, du haut plateau à la carrière."""
+    q = P.lisse(RUISSEAU, 6.0)
+    fond = np.linspace(sol(*q[0]) - 26, 88, len(q))
+    fond = np.minimum(fond, np.array([sol(*p) for p in q]) - 6)
+    fond = np.minimum.accumulate(fond)
+    f = np.zeros((N, N), np.float32)
+    for (x0, z0), (x1, z1), a, b in zip(q, q[1:], fond, fond[1:]):
+        for t in (0, .34, .67, 1):
+            f[int((z0 + (z1 - z0) * t + DEMI) / PAS + .5) % N, int((x0 + (x1 - x0) * t + DEMI) / PAS + .5) % N] = a + (b - a) * t
+    d, (jz, jx) = distance_transform_edt(f == 0, return_indices=True)
+    f = f[jz, jx]
+    pres = (f != 0) & (d * PAS < 90)
+    g = gaussian_filter(al.standard_normal((N, N)).astype(np.float32), 4); g /= g.std()
+    h = f + np.maximum(0, d * PAS - 12 - g * 2.5) * 2.3
+    H[pres] = np.minimum(H[pres], h[pres])
+    for k in range(18, len(q) - 12, 34):                   # arches en travers
+        t = norme(q[k + 1] - q[k - 1])
+        pose(f"arche_roche{('', '1', '')[k // 34 % 3]}", *q[k], math.atan2(t[0], t[1]), y=fond[k] - 3 + (k // 34 % 2) * 8, force=True)
+    clairieres.append(__import__("shapely").geometry.LineString(q).buffer(26))
+    return q, fond
+
+
+def couloir(x, z, R, occ, n=16):
+    """Une boucle qui serpente dans les vides d'un champ d'obstacles."""
+    o = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        c = [(x + math.cos(a) * r, z + math.sin(a) * r) for r in np.linspace(R - 26, R + 26, 27)]
+        p = max(c, key=lambda c: min(math.hypot(c[0] - u, c[1] - v) for u, v in occ)); o.append((p[0], sol(*p) + 9, p[1]))
+    return o + o[:1]
+
+
+ZONES = {}                                                 # id : nom, x, z, rayon
+
+
+def zone(i, nom, x, z, r, jeu="", mot="", pts=(), t=0.0, borne=None):
+    """jeu : fil (lumières dans l'ordre), nuee (toutes en t secondes), fuyard (la rattraper), ras (t secondes au ras du sol),
+    figures (t points), pose (tenir sur place). borne : décalage d'une borne de recharge."""
+    ZONES[i] = {"nom": nom, "c": [round(float(x), 1), round(float(z), 1)], "r": r, "jeu": jeu, "mot": mot, "t": t, "pts": [[round(float(v), 2) for v in p] for p in pts]}
+    if borne:
+        bx, bz = x + borne[0], z + borne[1]
+        ZONES[i]["borne"] = [round(bx, 1), round(bz, 1)]; clairieres.append(box(bx - 14, bz - 14, bx + 14, bz + 14)); _ajoute(box(bx - 6, bz - 6, bx + 6, bz + 6))
+
+
+def la(x, z, a, y, pts, e=1.0):
+    """Points du repère d'un module vers le monde."""
+    o = []
+    for u, v, w in pts: p = tourne(u * e, w * e, a); o.append((x + p[0], y + v * e, z + p[1]))
+    return o
+
+
+def terrains():
+    p = lambda n, x, z, a=0.0, **k: pose(n, x, z, a, force=True, **k)
+    V = lambda k: f"voiture{k % 8}"
+    q, f = gorges(); m = q[len(q) // 2]; zone("gorges", "Les gorges de Lorn", *m, 730, "fil", "Suis la rivière à sec, sous les arches", [(q[k][0], f[k] + 9, q[k][1]) for k in range(8, len(q) - 6, 10)], 7, (q[-1][0] - m[0], q[-1][1] - m[1] + 40))
+    # l'aqueduc, en travers de la vallée
+    x, z, Y = 1672, -1150, 104.0
+    p("aqueduc", x, z, 0, y=Y, libre=True); zone("aqueduc", "L'aqueduc", x, z, 230, "fil", "Couds les arches, une à une", la(x, z, 0, Y, [(-80 + 20 * k, -40 + 3 * math.sin(k), 0) for k in range(8)]), 6, (-190, 40))
+    # le pas de tir
+    x, z = -2450, -2620; y = plateau(x, z, 75, 65)
+    p("fusee", x, z, .3, y=y); p("hangar", x - 58, z + 34, 1.2, y=y); p("citernes", x + 58, z - 46, 0, y=y, e=.7); p("radome", x + 60, z + 44, 0, y=y)
+    zone("fusee", "Le pas de tir", x, z, 200, "fil", "Monte en vrille autour de la fusée", la(x, z, .3, y, [(28 * math.cos(k * .9), 8 + 5.6 * k, 28 * math.sin(k * .9)) for k in range(16)]), 6, (-6, 58))
+    # le village perché
+    x, z = -900, -2330; y = plateau(x, z, 95, 75, doux=60)
+    for k, (u, v, a) in enumerate(((0, 0, 0), (-68, 22, 1.9), (62, -26, 4.2), (30, 58, 3.1))): p("arbres_village", x + u, z + v, a, y=y)
+    zone("perche", "Le village perché", x, z, 190, "fuyard", "Une lumière file entre les troncs", la(x, z, 0, y, [(11, 7, 4.5), (18, 8, -6), (1, 7, -19), (-19, 9, -6), (-14, 8, 15), (9, 7, 17), (11, 7, 4.5)]), 0, (0, -72))
+    # la station de ski
+    x, z = 150, -2650; y = plateau(x, z, 46, 95, 172.0, 70)
+    p("tremplin", x, z, 0, y=y); p("halle", x - 34, z + 74, .2, y=y); p("maison3", x + 36, z + 78, 1.2, y=y); p("chapelle", x + 30, z - 84, .4, y=y)
+    prec = None
+    for k in range(7):
+        t = np.array([x - 58 - k * 9, z + 88 - k * 62.0]); a = math.atan2(-9, -62)
+        pose("telesiege", *t, a, y=sol(*t), force=True); b = np.array([t[0], sol(*t) + 16.6, t[1]]); n = np.array([math.cos(a), 0, -math.sin(a)]) * 3.2
+        if prec is not None:
+            for s in (-1, 1): cables.append((prec + n * s, b + n * s, .06, 2.0))
+        prec = b
+    zone("ski", "Les Pistes blanches", x, z, 230, "fil", "Lâche tout dans la pente", la(x, z, 0, y, [(0, 66 * (1 - t) ** 1.9 + 12.5, -46 + 78 * t) for t in np.linspace(.04, 1, 10)] + [(0, 14, 50), (0, 22, 72)]), 4, (-24, -88))
+    # le téléphérique
+    A_, B_ = np.array([1450., -2050]), np.array([1900., -2850]); d = (B_ - A_) / np.linalg.norm(B_ - A_); a = math.atan2(d[0], d[1])
+    ya, yb = plateau(*A_, 26, 26, doux=30), plateau(*B_, 26, 26, doux=30)
+    p("gare_tele", *A_, a, y=ya + 1); p("gare_tele", *B_, a + math.pi, y=yb + 1)
+    pts = [np.array([A_[0], ya + 11, A_[1]])]
+    for t in (.24, .5, .76):
+        c = A_ + (B_ - A_) * t; pose("pylone", *c, a, plat=True, force=True); pts.append(np.array([c[0], sol(*c) + 37, c[1]]))
+    pts.append(np.array([B_[0], yb + 11, B_[1]])); cab = []
+    g = np.array([-d[1], 0, d[0]])
+    for i, (u, v) in enumerate(zip(pts, pts[1:])):
+        for s in (-1, 1):
+            k = 3.0 if 0 < i < 3 else 1.5
+            u_, v_ = u + g * s * (1.2 if i == 0 else 4.6), v + g * s * (1.2 if i == 3 else 4.6)
+            cables.append((u_, v_, .09, 9))
+            for t in ((.3, .72) if s > 0 else (.5, .9)):
+                c = u_ * (1 - t) + v_ * t; c[1] -= 9 * 4 * t * (1 - t)
+                if c[1] - sol(c[0], c[2]) > 11: cab.append((c[0], c[1] - 6.3, c[2])); pose("cabine", c[0], c[2], a, y=c[1], libre=True)
+    zone("tele", "Le téléphérique", *((A_ + B_) / 2), 460, "fil", "Traverse les cabines, portes ouvertes", sorted(cab, key=lambda c: (c[0] - A_[0]) * d[0] + (c[2] - A_[1]) * d[1]), 13, (B_[0] - 1675 - 34, B_[1] + 2450 + 10))
+    # les Cercles
+    x, z = 250, -1450
+    for k, t in enumerate(np.linspace(-1, 1, 13)):
+        u = np.array([x + t * 300, z + 85 * math.sin(t * 5.2)]); c = np.array([300, 85 * 5.2 * math.cos(t * 5.2)])
+        pose(("cercle0", "cercle1", "cercle2", "cercle0")[k % 4], *u, math.atan2(c[0], c[1]), plat=True, force=True)
+    for k in range(3): p("menhirs", x - 120 + k * 130, z + (110, -120, 120)[k], k, plat=True)
+    zone("cercles", "Les Cercles", x, z, 330, "fil", "Enfile les anneaux de pierre", [(x + t * 300, sol(x + t * 300, z + 85 * math.sin(t * 5.2)) + (7.4, 11.5, 9.0, 7.4)[k % 4], z + 85 * math.sin(t * 5.2)) for k, t in enumerate(np.linspace(-1, 1, 13))], 6)
+    # le cimetière d'avions
+    x, z = -2380, -1480; y = plateau(x, z, 150, 95, doux=80)
+    for u, v, a, n in ((-110, -40, .2, "fuselage0"), (-40, -58, 1.3, "fuselage1"), (30, -36, -.5, "fuselage0"), (100, -60, .9, "fuselage2"), (-80, 40, 1.9, "fuselage2"), (0, 34, .1, "fuselage1"), (70, 40, 2.4, "fuselage0"), (128, 24, .4, "fuselage1"),
+                       (-132, 22, 1, "derive"), (-8, -12, 2.2, "derive"), (62, -8, .5, "derive"), (38, 78, 4, "derive"), (-46, 76, .7, "avion1"), (120, 76, 2.8, "avion1"), (-140, -80, .3, "avion1")): p(n, x + u, z + v, a, y=y)
+    zone("carcasses", "Les Carcasses", x, z, 230, "nuee", "Fouille le ventre de chaque avion", [(x + u, y + 4.1, z + v) for u, v in ((-110, -40), (-40, -58), (30, -36), (100, -60), (128, 24), (70, 40), (0, 34), (-80, 40))], 75, (0, 84))
+    # l'aquaparc
+    x, z = -2150, -500; y = plateau(x, z, 95, 62, 6.0, 45)
+    p("toboggan2", x - 48, z - 20, .4, y=y); p("toboggan0", x + 2, z - 26, 2, y=y); p("toboggan1", x + 48, z - 16, 4, y=y); p("bassin", x - 8, z + 34, 0, y=y); p("kiosque", x + 58, z + 40, 0, y=y); p("fontaine", x - 62, z + 34, 0, y=y)
+    g = np.linspace(0, 1, 55); zone("aquaparc", "L'Aquaparc", x, z, 170, "fil", "Descends dans le tube bleu", la(x + 2, z - 26, 2, y, [(math.cos(2 * math.pi * 2.5 * t) * 11 * (1 + .25 * t), 22 * (1 - t) + 2.3, math.sin(2 * math.pi * 2.5 * t) * 11 * (1 + .25 * t)) for t in g[1::6]]), 6, (84, 0))
+    # le champ de miroirs
+    x, z = -2700, -1190; y = plateau(x, z, 128, 128, 64.0, 60, True)
+    p("tour_solaire", x, z, 0, y=y)
+    for r in range(30, 126, 13):
+        n = int(2 * math.pi * r / 11.5)
+        for k in range(n):
+            a = 2 * math.pi * (k + .5 * (r // 13 % 2)) / n
+            if abs(math.sin(a * 2)) > .16 and al.random() < .9: pose("heliostat", x + math.cos(a) * r, z + math.sin(a) * r, math.atan2(-math.cos(a), -math.sin(a)), y=y, force=True)
+    zone("miroirs", "Le champ de miroirs", x, z, 180, "ras", "File au ras des miroirs", (), 20, (0, 144))
+    # la casse
+    x, z = 130, -1060; y = plateau(x, z, 84, 58, 42.0, 40)
+    for i in range(9):
+        for j in range(12):
+            u, v = x - 66 + i * 16.5 + (j % 2) * 1.0, z - 48 + j * 8.4
+            if (i, j) in ((2, 5), (4, 2), (4, 8), (6, 6), (1, 9), (7, 3), (3, 0), (5, 11)): continue
+            for e in range(int(al.integers(2, 7))): pose(V(al.integers(8)), u + al.normal(0, .25), v + al.normal(0, .2), math.pi / 2 + al.normal(0, .07) if j % 2 else al.normal(0, .1), y=y + e * 1.22, libre=e > 0, force=True)
+    p("presse", x + 20, z - 6, .6, y=y); p("pont_roulant", x - 8, z + 66, 0, y=y)
+    zone("casse", "La casse", x, z, 150, "fuyard", "Une lumière se cache entre les piles", [(x + u, y + 3.2, z + v) for u, v in ((-57.7, -35), (-57.7, -1.8), (-24.7, -1.8), (-24.7, 32), (-8.2, 32), (-8.2, -35), (-57.7, -35))])
+    # le château
+    x, z = 2800, 1250; y = plateau(x, z, 52, 44, 62.0, 80)
+    p("chateau", x, z, .35, y=y); p("chapelle", x - 78, z + 62, 1, plat=True); p("moulin", x + 92, z - 72, .4, plat=True)
+    zone("chateau", "Le château de Lorn", x, z, 190, "nuee", "Du donjon aux tours, avant la nuit", la(x, z, .35, y, [(0, 4, 0), (0, 14.6, 0), (0, 24, 0), (0, 4.5, -26), (34, 9, -26), (0, 9, 32), (-40, 11, 14), (20, 7, 4), (-20, 7, -8)]), 100, (0, -62))
+    # les biodômes
+    x, z = 1060, 520; y = plateau(x, z, 82, 62, 29.0, 45)
+    p("biodome", x - 42, z - 12, 0, y=y); p("biodome", x + 34, z + 20, 1.1, y=y, e=.86); p("biodome", x + 22, z - 44, 2.0, y=y, e=.62)
+    p("serre_ferme", x - 62, z + 48, .3, y=y); p("serre_ferme", x - 44, z + 54, .3, y=y)
+    zone("biodomes", "Les biodômes", x, z, 170, "fil", "Tourne sous la verrière, au-dessus de la passerelle", la(x - 42, z - 12, 0, y, [(15 * math.cos(k * math.pi / 4), 11.4 + 3 * math.sin(k * 1.56), 15 * math.sin(k * math.pi / 4)) for k in range(9)]), 6)
+    # l'échangeur
+    x, z = 1640, 190; y = plateau(x, z, 105, 100, 29.0, 60)
+    p("echangeur", x, z, .2, y=y)
+    for k in range(9): pose(V(k), x + al.uniform(-90, 90), z + al.uniform(-90, 90), al.uniform(0, 6), y=y)
+    p("autobus", x - 60, z + 70, 1, y=y); p("camion0", x + 70, z - 60, 2, y=y); zone("echangeur", "L'échangeur", x, z, 190, "fuyard", "Une lumière dévale les bretelles", la(x, z, .2, y, [(43.5 * math.cos(t), 26 * t / 11.0 + 4.0, 43.5 * math.sin(t)) for t in np.linspace(.5, 10.9, 34)]))
+    # le village lacustre
+    x, z = 880, 1950
+    for i in range(5):
+        for j in range(5):
+            if (i + j) % 7 == 6: continue
+            u, v = (i - 2) * 27, (j - 2) * 25; u, v = tourne(u, v, .35)
+            pose(f"pilotis{al.integers(3)}", x + u, z + v, .35 + math.pi / 2 * al.integers(2), y=0, force=True)
+            if j < 4 and al.random() < .75: s, t = tourne((i - 2) * 27, (j - 1.5) * 25, .35); pose("passerelle", x + s, z + t, .35, y=0, libre=True)
+            if i < 4 and al.random() < .6: s, t = tourne((i - 1.5) * 27, (j - 2) * 25, .35); pose("passerelle", x + s, z + t, .35 + math.pi / 2, y=0, libre=True)
+    g = [(i, j) for i in range(5) for j in (range(5) if i % 2 == 0 else range(4, -1, -1)) if (i + j) % 7 != 6]
+    g = [tourne((i - 2) * 27, (j - 2) * 25, .35) for i, j in g]
+    for k in range(6): pose(f"chalutier{k % 3}", x + al.uniform(-80, 80), z + al.uniform(-95, 95), al.uniform(0, 6), y=.1)
+    zone("lacustre", "Le village sur l'eau", x, z, 170, "fil", "Passe sous toutes les maisons", [(x + u, 2.3, z + v) for u, v in g], 14)
+    # le cimetière de bateaux
+    x, z = 1590, 2610
+    for u, v, a, n in ((-110, -20, .5, "coque0"), (-40, 30, 1.6, "coque1"), (30, -14, -.4, "coque0"), (100, 44, 1.1, "coque1"), (150, 70, .2, "coque0"), (-50, -60, 2.2, "coque1")): p(n, x + u, z + v, a, y=max(sol(x + u, z + v), .4) + .2)
+    for k in range(10): u, v = x + al.uniform(-150, 180), z + al.uniform(-60, 90); pose(f"chalutier{k % 3}", u, v, al.uniform(0, 6), y=max(sol(u, v), 0) + .3)
+    clairieres.append(box(x - 160, z - 90, x + 190, z + 100)); zone("epaves", "Le cimetière marin", x, z, 230, "pose", "Reste immobile au cœur des épaves", [(x + u, max(sol(x + u, z + v), .4) + (5.6 if n == "coque0" else 4.4), z + v) for u, v, n in ((-110, -20, "coque0"), (-40, 30, "coque1"), (30, -14, "coque0"), (100, 44, "coque1"), (150, 70, "coque0"))], 2, (60, -72))
+    # la Veilleuse
+    x, z = 2350, 2780; y = plateau(x, z, 44, 40, 24.0, 60)
+    p("statue", x, z, -.9, y=y); p("tetes", x + 52, z - 52, .6, plat=True); zone("veilleuse", "La Veilleuse", x, z, 190, "pose", "Va te poser dans sa lanterne", la(x, z, -.9, y, [(-34, 17, 20), (0, 16, 0), (0, 73.5, 0), (16, 84, 5)]), 2, (-46, 0))
+    # le labyrinthe
+    x, z = 2080, 1000; y = plateau(x, z, 56, 56, 42.0, 45)
+    p("labyrinthe", x, z, 0, y=y); p("kiosque", x, z - 66, 0, y=y); p("fontaine", x, z + 62, 0, y=y); zone("labyrinthe", "Le labyrinthe", x, z, 140, "nuee", "Tout ramasser sans se perdre", [(x + 7 * (i - 6), y + 2.4, z + 7 * (j - 6)) for i, j in ((6, 0), (1, 2), (10, 3), (4, 5), (6, 6), (12, 7), (2, 9), (8, 10), (5, 12))], 75, (-68, 0))
+    # le circuit
+    x, z = 340, -690; y = plateau(x, z, 118, 66, 39.5, 45)
+    t = np.linspace(0, 2 * math.pi, 121)
+    for a in t:
+        PISTE.append((x + 98 * math.sin(a), y + .14 + 7.0 * math.exp(-(((a - math.pi) / .34) ** 2)), z + 50 * math.sin(2 * a) * (1 - .15 * math.cos(a))))
+    for k in range(6, 120, 13):
+        if 50 < k < 72: continue
+        c = np.array(PISTE[k + 1]) - PISTE[k - 1]; p(f"portail{k % 2}", PISTE[k][0], PISTE[k][2], math.atan2(c[0], c[2]), y=y, libre=True)
+    p("tribune", x, z + 66, 0, y=y); p("tribune", x + 4, z - 66, math.pi, y=y)
+    for k in range(6): pose(V(k + 2), x + al.uniform(-30, 30) + (55 if k % 2 else -55), z + al.uniform(-8, 8), al.uniform(0, 6), y=y)
+    zone("circuit", "Le circuit", x, z, 170, "fil", "Un tour de piste, sans lever", [(a, b + 3, c) for a, b, c in PISTE[6::6]], 4, (0, 0))
+    # la base
+    x, z = -280, -2150; y = plateau(x, z, 92, 74, doux=60)
+    for u, v in ((-40, 10), (34, 22)):
+        _relief(lambda h, X, Z: np.where(np.hypot(X - x - u, Z - z - v) < 12.6, y - 60, h), x + u, z + v, 30); p("silo_missile", x + u, z + v, u * .1, y=y)
+    p("radome", x - 76, z - 48, 0, y=y); p("radome", x - 20, z - 58, 2, y=y, e=1.35); p("radome", x + 60, z - 50, 4, y=y); p("hangar", x + 78, z + 30, 1.57, y=y, e=.8)
+    for k in range(7): pose(("camion0", "camion1", "conteneur3", "guerite")[k % 4], x + al.uniform(-88, 88), z + al.uniform(48, 70), al.uniform(0, 6), y=y)
+    zone("base", "La base muette", x, z, 180, "fil", "Plonge au fond du silo", [(x - 40, y + 14, z + 10), (x - 40 + 3.8, y + 2, z + 10)] + [(x - 40 + 4 * math.cos(k * 1.1), y - 5 - 6.4 * k, z + 10 + 4 * math.sin(k * 1.1)) for k in range(6)] + [(x - 40 - 4, y - 41, z + 10)], 6, (0, -30))
+    # le festival
+    x, z = 1470, 2070; y = plateau(x, z, 84, 84, 19.0, 60)
+    p("scene", x, z - 52, 0, y=y); p("chapiteau", x - 60, z + 30, 0, y=y); p("manege", x + 62, z + 34, 0, y=y)
+    for u, v in ((-24, 0), (24, 0), (-34, 44), (30, 60), (0, 76)): p("tour_son", x + u, z + v, u, y=y)
+    for k in range(18): pose(f"caravane{k % 3}", x + al.uniform(-84, 84), z + al.uniform(48, 84), al.uniform(0, 6), y=y)
+    for u, v, w, s in ((-24, 0, 24, 0), (-24, 0, -34, 44), (24, 0, 30, 60), (-34, 44, 0, 76), (30, 60, 0, 76)): cables.append((np.array([x + u, y + 15.5, z + v]), np.array([x + w, y + 15.5, z + s]), .05, 1.4))
+    zone("festival", "Le dernier festival", x, z, 170, "figures", "La scène est à toi : fais des figures", (), 2500, (-20, 60))
+    # la mine et ses terrils
+    x, z = 1880, -700; y = plateau(x, z, 80, 76, 140.0, 60)
+    for u, v, r, h in ((-46, -96, 74, 52), (64, -84, 56, 38), (112, 10, 50, 34)):
+        _relief(lambda H_, X, Z: np.maximum(H_, y + h * np.clip(1 - np.hypot(X - x - u, Z - z - v) / r, 0, 1) ** 1.15), x + u, z + v, r + 20); clairieres.append(__import__("shapely").geometry.Point(x + u, z + v).buffer(r))
+    p("chevalement", x - 10, z + 24, 0, y=y); p("convoyeur", x - 50, z - 22, math.pi, y=y); p("convoyeur", x + 44, z - 30, 2.7, y=y); p("usine", x + 20, z + 76, 0, y=y, e=.6)
+    for k in range(8): pose(f"wagon{2 + k % 2}", x - 66 + (k % 4) * 15, z + 44 + (k // 4) * 9, math.pi / 2, y=y + .2)
+    g = [(-90, -20), (-86, -62), (-46, -96), (-2, -96), (30, -120), (64, -84), (92, -44), (112, 10), (92, 48), (48, 34), (8, 57)]
+    zone("mine", "La mine Sainte-Barbe", x, z, 220, "fil", "Surfe sur les terrils", [(x + u, sol(x + u, z + v) + 3.5, z + v) for u, v in g], 6, (-66, 66))
+    # les ballons
+    x, z = 2380, 380
+    g = []
+    for k in range(13):
+        a, r = k * 2.4, 34 * math.sqrt(k); g.append((x + math.cos(a) * r, sol(x + math.cos(a) * r, z + math.sin(a) * r) + (34, 52, 22)[k % 3] + 25, z + math.sin(a) * r))
+        u, v = x + math.cos(a) * r, z + math.sin(a) * r; pose(f"ballon{k % 3}", u, v, a, y=sol(u, v), force=True)
+    zone("ballons", "Les ballons immobiles", x, z, 190, "nuee", "Une lumière sur chaque ballon", g, 80)
+    # les orgues
+    x, z = 2800, -2800
+    for k in range(38):
+        a, r = k * 2.4, 25 * math.sqrt(k + .6); u, v = x + math.cos(a) * r, z + math.sin(a) * r; pose(f"orgue{k % 2}", u, v, a, y=sol(u, v), force=True)
+    clairieres.append(__import__("shapely").geometry.Point(x, z).buffer(165)); zone("orgues", "Les Orgues", x, z, 210, "fuyard", "Une lumière glisse entre les colonnes", couloir(x, z, 95, [(x + math.cos(k * 2.4) * 25 * math.sqrt(k + .6), z + math.sin(k * 2.4) * 25 * math.sqrt(k + .6)) for k in range(38)]), 0, (-150, 60))
+    # le champ d'antennes
+    x, z = -1500, -2880
+    for k in range(10):
+        a, r = k * 2.4, 42 * math.sqrt(k); u, v = x + math.cos(a) * r, z + math.sin(a) * r; pose("antenne", u, v, a, y=sol(u, v), force=True, e=(1, 1.35, .8)[k % 3])
+    p("oreille", x + 120, z + 70, .5, plat=True, e=.6); clairieres.append(__import__("shapely").geometry.Point(x, z).buffer(150)); zone("antennes", "Le champ d'antennes", x, z, 200, "pose", "Tiens en équilibre au-dessus des mâts", [(x + math.cos(k * 2.4) * 42 * math.sqrt(k), sol(x + math.cos(k * 2.4) * 42 * math.sqrt(k), z + math.sin(k * 2.4) * 42 * math.sqrt(k)) + 58 * (1, 1.35, .8)[k % 3] + 3, z + math.sin(k * 2.4) * 42 * math.sqrt(k)) for k in (1, 4, 6, 9)], 2, (20, 24))
+    # ---- en mer
+    F = [(-800, 950), (-762, 924), (-838, 930), (-816, 992), (-770, 975)]
+    for k, (x, z) in enumerate(F): pose("fort", x, z, k * .7, y=0, force=True)
+    for i, j in ((0, 1), (0, 2), (0, 3), (0, 4)):
+        a, b = np.array(F[i], float), np.array(F[j], float); d = b - a; pose("passerelle_mer", *((a + b) / 2), math.atan2(d[0], d[1]), y=0, libre=True, e=1)
+    zone("forts", "Les forts de mer", -800, 950, 130, "nuee", "Entre par les fenêtres des cinq forts", [(x, 21.8, z) for x, z in F] + [(x, 9, z) for x, z in F[1:]], 80, (70, 66))
+    pose("plateforme", -2350, 800, .5, y=0, force=True); pose("fort", -2250, 850, .3, y=0); zone("plateforme", "La plateforme Horizon", -2350, 800, 170, "fil", "Remonte le puits jusqu'au sommet", [(-2350, h, 800) for h in (12, 20, 29, 38, 48, 58, 68, 78, 90)], 5, (90, -50))
+    x, z = -950, 1750                                       # le quartier noyé : les toits dépassent
+    for i in range(5):
+        for j in range(4):
+            if (i, j) == (2, 1): pose("eglise", x, z - 20, .2, y=-15, force=True); continue
+            if al.random() < .12: continue
+            u, v = tourne((i - 2) * 38, (j - 1.4) * 46, .2); n = f"immeuble{al.integers(16):02d}"
+            for s in (0, 1): w = tourne(0, 13 * s, .2); pose(n, x + u + w[0], z + v + w[1], .2 + math.pi * s, y=-al.uniform(8.5, 13), force=True)
+    g = [(i, j) for i in range(4) for j in ((-70, -25, 20, 65) if i % 2 == 0 else (65, 20, -25, -70))]
+    g = [tourne((i - 1.5) * 38, v, .2) for i, v in g]
+    zone("noye", "Le quartier noyé", x, z, 170, "ras", "Glisse sur l'eau, entre les toits", (), 20, (-100, 0))
+    for k, (u, v, n) in enumerate(((-150, 0, "2"), (-40, 60, "1"), (60, -30, ""), (150, 50, "2"), (0, -110, "1"), (-90, -120, ""), (110, -130, "1"))): pose("arche_roche" + n, -1900 + u, 2250 + v, k * .9, y=-4, force=True)
+    for k in range(16): a, r = k * 2.4, 40 * math.sqrt(k + 1); pose(f"orgue{k % 2}", -1900 + math.cos(a) * r, 2250 + math.sin(a) * r, a, y=-6)
+    zone("arches", "Les arches du large", -1900, 2250, 230, "fil", "D'arche en arche, face au large", [(-1900 + u, h, 2250 + v) for u, v, h in ((-150, 0, 16), (-90, -120, 6.5), (0, -110, 12), (110, -130, 12), (60, -30, 6.5), (150, 50, 16), (-40, 60, 12))], 15, (20, 10))
+    for k in range(14): pose("eolienne", -100 + (k % 5) * 130 + (k // 5) * 50, 2500 + (k // 5) * 150, -.7, y=0, force=True)
+    zone("vent", "Les moulins de la mer", 230, 2650, 330, "figures", "Danse entre les pales", (), 4000, (0, 40))
+
+
+GENRES = ("moulin", "chapelle", "tour_guet", "menhirs", "tuyaux", "tetes", "cercle2", "arche_roche1", "antenne", "orgue1", "ballon2", "derive", "grange", "station_essence", "kiosque", "chateau_eau", "radome", "halle", "fuselage1", "coupole", "tribune", "eolienne")
+ESCARPES = ("orgue1", "antenne", "arche_roche1", "ballon2", "orgue0", "ballon0", "arche_roche", "eolienne")   # sans dalle : ils épousent la pente
+MARINS = ("coque1", "arche_roche2", "fort", "orgue0", "arche_roche1", "coque0", "eolienne", "arche_roche")
+
+
+def petits_lieux(ecart=205.0, ecart_mer=470.0):
+    """Tant qu'un point de la baie est loin de tout, on y pose quelque chose, le plus différent possible de ses voisins."""
+    c = 12.0; n = int(2 * DEMI / c); u = -DEMI + (np.arange(n) + .5) * c; X, Z = np.meshgrid(u, u)
+    h = np.array(H[((Z + DEMI) / PAS).astype(int), ((X + DEMI) / PAS).astype(int)]); gy, gx = np.gradient(h, c); pente = np.hypot(gx, gy)
+    route = distance_transform_edt(MK[((Z + DEMI) / PAS).astype(int), ((X + DEMI) / PAS).astype(int), 1] < 40) * c
+    D = np.full((n, n), 1e9)
+    petits = ("voiture", "lampadaire", "reverbere", "banc", "abribus", "poteau", "panneau", "camion", "conteneur", "heliostat", "guerite", "caravane")
+    def ajoute(x, z, r=0.0): np.minimum(D, np.maximum(0, np.hypot(X - x, Z - z) - r), out=D)
+    vus = set()
+    for k, l in objets.items():
+        if not k.startswith(petits):
+            for o in l:
+                q = (int(o[0] // 40), int(o[2] // 40))
+                if q not in vus: vus.add(q); ajoute(o[0], o[2])
+    for g in P.GRANDS.values(): ajoute(g["p"][0], g["p"][2], 110)
+    mer = h < -3; bord = (abs(X) < DEMI - 60) & (abs(Z) < DEMI - 60); lac = h > 0
+    seme = []
+    for zone_, genres, e in ((lac & (pente < .55) & (route > 26) & bord, GENRES, ecart), (mer & bord, MARINS, ecart_mer)):
+        for _ in range(170):
+            s = np.where(zone_, D, -1); i = np.unravel_index(np.argmax(s), s.shape)
+            if s[i] < e: break
+            x, z = float(X[i]), float(Z[i])
+            raide = genres is GENRES and pente[i] > .24
+            g = max(ESCARPES if raide else genres, key=lambda t: min([np.hypot(x - a, z - b) for q, a, b in seme if q == t] or [3000 + al.uniform(0, 900)]) + al.uniform(0, 160))
+            a = al.uniform(0, 6.28)
+            if genres is GENRES: pose(g, x, z, a, plat=None if raide else True, force=True); clairieres.append(__import__("shapely").geometry.Point(x, z).buffer(22 if h[i] < 380 else 1))
+            else: pose(g, x, z, a, y=dict(coque0=-4.5, coque1=-3.0, orgue0=-6.0).get(g, 0.0) - (5 if g.startswith("arche") else 0), force=True)
+            seme.append((g, x, z)); ajoute(x, z)
+    t = D[lac]; print("petits lieux", len(seme), "· terre à plus de 150 m :", round(100 * float((t > 150).mean())), "% ; 250 m :", round(100 * float((t > 250).mean()), 1), "%")
+    return seme
+
+
 RELAIS = [(-1180, 60), (150, 1010), (420, 380), (-330, -1130), (1520, 520), (-500, -1580), (1000, -400), (2080, -1840), (900, -2470), (-1750, -930), (1330, 1560), (2420, 1660), (300, 900), (-1330, -470)]
 
 
@@ -722,6 +1026,8 @@ def voies():
         for j in range(16):
             x, z = 60 - 172 + i * 28.6, 1240 - 246 + j * 30.6
             M.quad((x, 3.27, z + 30.6), (x + 28.6, 3.27, z + 30.6), (x + 28.6, 3.27, z), (x, 3.27, z), Mat("beton_sol", "gravats", .36), 10)
+    import zones
+    zones.ruban(M, PISTE, 11.0, Mat("asphalte", "gravats", .2, (.9, .9, .95)), .35, .0, Mat("peinture", "asphalte", .4, (.95, .4, .34)), 8)
     for c in cables:
         a, b, r = c[:3]
         if r is None:
@@ -742,6 +1048,8 @@ def forets():
     occ = Image.new("L", (N, N)); d = ImageDraw.Draw(occ)
     for g in emprises:
         d.polygon([((x + DEMI) / PAS, (z + DEMI) / PAS) for x, z in g.buffer(2).exterior.coords], fill=255)
+    for g in clairieres:
+        d.polygon([((x + DEMI) / PAS, (z + DEMI) / PAS) for x, z in g.exterior.coords], fill=255)
     occ = np.asarray(occ) > 0
     libre = ~occ & (MK[..., 1] < 40) & (MK[..., 3] > 0) & (H > 3.2)
     gy, gx = np.gradient(H, PAS)
@@ -849,10 +1157,18 @@ if __name__ == "__main__":
         x, _, z = g["p"]
         x0, z0, x1, z1 = g["rect"]
         _ajoute(box(x + x0, z + z0, x + x1, z + z1))
+    al, al0 = np.random.default_rng(77), al
+    terrains()
+    al = al0; avant = {n: len(l) for n, l in objets.items()}
     lieux()
     quartier()
     rues()
     campagne()
+    al, al0 = np.random.default_rng(78), al
+    SEMIS = petits_lieux()
+    al = al0
+    for n, k in avant.items():                             # l'histoire désigne les objets par leur rang : les siens d'abord
+        objets[n] = objets[n][k:] + objets[n][:k]
     terrasse()
     forets()
     ras = Image.new("L", (N, N)); dr = ImageDraw.Draw(ras)   # là où l'herbe ne pousse pas
@@ -882,6 +1198,7 @@ if __name__ == "__main__":
     outils.cuis(M, "voies", .1, (384.0, 4000.0, 384.0), fins=False)
     d = {"objets": objets, "relais": RELAIS, "places": {f"{i},{j}": [float(v["c"][0]), sol(*v["c"]), float(v["c"][1]), v["cap"], v["g"] or ""] for (i, j), v in places.items()}}
     json.dump(d, open(A / "plan.json", "w"))
+    json.dump(ZONES, open(A / "zones.json", "w"), ensure_ascii=False)
     json.dump({r["nom"]: [[round(v, 1) for v in p] for p in r["pts"][::4]] for r in ROUTES.values()}, open(A / "routes.json", "w"))
     carte()
     print("objets", sum(map(len, objets.values())), {k: len(v) for k, v in sorted(objets.items(), key=lambda t: -len(t[1]))})

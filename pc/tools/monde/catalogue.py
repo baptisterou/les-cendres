@@ -54,3 +54,20 @@ _a("arbre_buisson0", A, "buisson", 610); _a("arbre_buisson1", A, "buisson", 611,
 
 for n in ("cheminee", "haut_fourneau", "citernes", "pont_roulant", "usine", "stade"):
     _a(n, "usine", n, 700)
+
+# terrains de vol (zones.py)
+Z = "zones"
+for n in ("aqueduc", "arche_roche", "fusee", "arbres_village", "tremplin", "telesiege", "cabine", "gare_tele", "derive", "bassin", "heliostat", "tour_solaire", "presse", "chateau", "biodome", "echangeur",
+          "passerelle", "statue", "labyrinthe", "tribune", "silo_missile", "radome", "scene", "tour_son", "fort", "passerelle_mer", "plateforme", "chevalement", "convoyeur", "antenne",
+          "moulin", "chapelle", "tour_guet", "menhirs", "tuyaux", "tetes"):
+    _a(n, Z, n, 800)
+_a("arche_roche1", Z, "arche_roche", 811, l=24.0, h=34.0, e=5.0); _a("arche_roche2", Z, "arche_roche", 812, l=56.0, h=46.0, e=9.0)
+_a("orgue0", Z, "orgue", 813); _a("orgue1", Z, "orgue", 814, n=20, h=34.0, r=8.0)
+_a("cercle0", Z, "cercle", 815); _a("cercle1", Z, "cercle", 816, R=14.0, e=1.9); _a("cercle2", Z, "cercle", 817, R=11.0, brise=.22)
+_a("fuselage0", Z, "fuselage", 818); _a("fuselage1", Z, "fuselage", 819, L=30.0, aile=0); _a("fuselage2", Z, "fuselage", 820, L=36.0, r=3.0)
+_a("toboggan0", Z, "toboggan", 821); _a("toboggan1", Z, "toboggan", 822, c=(.92, .45, .25), tours=1.75, H=16.0, R=9.0, sens=-1); _a("toboggan2", Z, "toboggan", 823, c=(.85, .75, .25), tours=3.5, H=31.0, R=13.0)
+_a("pilotis0", Z, "pilotis", 824); _a("pilotis1", Z, "pilotis", 825, L=7.0, P=6.0, h=5.6, c=(.62, .34, .28)); _a("pilotis2", Z, "pilotis", 826, L=12.0, P=8.0, h=4.6, c=(.66, .62, .44))
+_a("coque0", Z, "coque", 827); _a("coque1", Z, "coque", 828, L=44.0, l=10.0, h=9.0, c=(.24, .36, .46))
+_a("portail0", Z, "portail", 829); _a("portail1", Z, "portail", 830, c=(.2, .5, .7))
+for i, (h, c) in enumerate(((34.0, ((.85, .28, .22), (.96, .82, .5))), (52.0, ((.22, .42, .62), (.92, .9, .82))), (22.0, ((.42, .56, .34), (.95, .7, .3))))):
+    _a(f"ballon{i}", Z, "ballon", 831 + i, H=h, c=c)

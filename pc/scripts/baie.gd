@@ -21,7 +21,7 @@ const QUARTIERS := {
 }
 
 ## bornes : place, quartier qui la verrouille ("" : libre)
-const BORNES := {
+const BORNES_FIXES := {
 	"barriere": {"nom": "La barrière", "p": Vector2(2862, 108), "q": ""},
 	"carriere": {"nom": "La caravane d'Odette", "p": Vector2(2440, -735), "q": ""},
 	"rive": {"nom": "Rive est", "p": Vector2(1470, 40), "q": ""},
@@ -53,7 +53,41 @@ const BORNES := {
 	"viaduc": {"nom": "Le viaduc", "p": Vector2(350, -1310), "q": ""},
 }
 
+## Les terrains de vol, dessinés par tools/monde/monde.py : nom, centre, rayon, jeu, points.
+static var ZONES := _zones()
+static var BORNES := _bornes()
 static var peuple: Peuple
+
+static func _zones() -> Dictionary:
+	var o := {}
+	var l: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/monde/zones.json"))
+	for k in l:
+		var z: Dictionary = l[k]
+		z.c = Vector2(z.c[0], z.c[1])
+		var p := PackedVector3Array()
+		for v in z.pts:
+			p.append(Vector3(v[0], v[1], v[2]))
+		z.pts = p
+		o[k] = z
+	return o
+
+static func _bornes() -> Dictionary:
+	var o := BORNES_FIXES.duplicate()
+	for k in ZONES:
+		if ZONES[k].has("borne"):
+			o["z_" + k] = {"nom": ZONES[k].nom, "p": Vector2(ZONES[k].borne[0], ZONES[k].borne[1]), "q": ""}
+	return o
+
+## Le terrain de vol survolé, ou "".
+static func zone(p: Vector3) -> String:
+	var q := ""
+	var m := 1.0
+	for k in ZONES:
+		var d: float = Vector2(p.x, p.z).distance_to(ZONES[k].c) / ZONES[k].r
+		if d < m:
+			m = d
+			q = k
+	return q
 
 static func sol(x: float, z: float, h := 0.0) -> Vector3:
 	return Vector3(x, maxf(Relief.hauteur(x, z), 0.0) + h, z)
@@ -86,6 +120,9 @@ static func nom_lieu(p: Vector3) -> String:
 	var q := quartier(p)
 	if q != "":
 		return QUARTIERS[q].nom
+	q = zone(p)
+	if q != "":
+		return ZONES[q].nom
 	if p.x > 2650 and absf(p.z - 90) < 500:
 		return "La barrière"
 	if Vector2(p.x - 2480, p.z + 760).length() < 220:

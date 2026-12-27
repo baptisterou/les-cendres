@@ -15,6 +15,8 @@ const LISTE := {
 	"braise": {"nom": "Braise", "a": Color(0.10, 0.03, 0.02), "b": Color(1.0, 0.36, 0.05), "motif": 5, "led": Color(1.0, 0.35, 0.05), "ou": "Val-Noir"},
 	"craie": {"nom": "Craie", "a": Color(0.93, 0.93, 0.90), "b": Color(0.35, 0.62, 0.72), "motif": 8, "led": Color(0.8, 0.95, 1.0), "ou": "Le barrage"},
 	"or": {"nom": "Gladiateur", "a": Color(0.85, 0.62, 0.18), "b": Color(0.18, 0.10, 0.06), "motif": 2, "led": Color(1.0, 0.75, 0.2), "ou": "L'arène"},
+	"vent": {"nom": "Plein vent", "a": Color(0.90, 0.93, 0.95), "b": Color(0.98, 0.48, 0.20), "motif": 4, "led": Color(1.0, 0.7, 0.3), "ou": "Quinze terrains de vol"},
+	"horizon": {"nom": "Horizon", "a": Color(0.98, 0.42, 0.30), "b": Color(0.30, 0.16, 0.48), "motif": 1, "led": Color(1.0, 0.5, 0.6), "ou": "Tous les terrains de vol"},
 	"cinquantedeux": {"nom": "Cinquante-Deux", "a": Color(0.05, 0.13, 0.24), "b": Color(0.35, 0.85, 1.0), "motif": 8, "led": Color(0.4, 0.8, 1.0), "ou": "Au bout de l'histoire"},
 	"choeur": {"nom": "Le Chœur", "a": Color(0.12, 0.06, 0.20), "b": Color(1.0, 0.82, 0.45), "motif": 4, "led": Color(1.0, 0.85, 0.5), "ou": "Tous les échos"},
 }

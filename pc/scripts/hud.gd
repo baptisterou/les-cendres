@@ -173,6 +173,9 @@ func _process(dt: float) -> void:
 	elif jeu.courses.en_cours >= 0:
 		tx = temps(maxf(0.0, jeu.courses.t))
 		so = "Porte %d / %d" % [jeu.courses.porte, jeu.courses.pistes[jeu.courses.en_cours].size() - 1]
+	elif jeu.terrains.actif() and not r.active:
+		tx = Baie.ZONES[jeu.terrains.ici].nom
+		so = jeu.terrains.texte()
 	elif not r.active and not r.finie() and not Etat.d.balade and jeu.recit.marque != Vector3.INF:
 		tx = r.mission().nom
 		so = r.mission().resume
@@ -341,8 +344,10 @@ func _draw() -> void:
 	# objectif
 	if _obj.text != "":
 		_losange(Vector2(46, 66), 7, Style.ORANGE if jeu.recit.active or jeu.courses.en_cours >= 0 else Color(Style.ORANGE, 0.6))
-	if but != Vector3.INF:
+	if but != Vector3.INF and jeu.terrains.cible() == Vector3.INF:
 		_marque(but, Style.ORANGE)
+	if jeu.terrains.cible() != Vector3.INF:
+		_marque(jeu.terrains.cible(), Terrains.OR, false)
 	if d.batterie < 50.0 and not Etat.d.balade and jeu.courses.en_cours < 0 and not jeu.arene.ouverte:       # la borne la plus proche se signale
 		var m := 1e9
 		var bp := Vector3.INF

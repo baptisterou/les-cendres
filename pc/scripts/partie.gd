@@ -24,6 +24,7 @@ var decouvertes := Decouvertes.new()
 var recit := Recit.new()
 var courses := Courses.new()
 var arene := Arene.new()
+var terrains := Terrains.new()
 var pilote := Combat.Pilote.new()
 var sons: Sons
 var commandes: Commandes
@@ -100,6 +101,8 @@ func batit(s: Sons, c: Commandes, par_image := true) -> void:
 	arene.prepare(self)
 	add_child(recit)
 	recit.prepare(self)
+	add_child(terrains)
+	terrains.prepare(self)
 	_mobiles()
 	figures.figure.connect(func(_n: String, _p: int, _g: bool, cle: String) -> void:
 		recit.figure_faite(cle)
@@ -135,6 +138,10 @@ func batit(s: Sons, c: Commandes, par_image := true) -> void:
 	decouvertes.quartier.connect(func(q: String) -> void:
 		if Etat.trouve("quartiers", q):
 			annonce.emit(Baie.QUARTIERS[q].nom, "Lieu découvert" if Etat.a("relais", q) else "Un mât d'Argos tient ce quartier dans le noir"))
+	terrains.entree.connect(func(id: String, premiere: bool) -> void:
+		if premiere and not recit.active:
+			annonce.emit(Baie.ZONES[id].nom, Baie.ZONES[id].mot))
+	terrains.reussi.connect(_terrain)
 	argos.alerte.connect(func(_n: int) -> void: sons.joue("reperage", 0.6))
 	argos.seme.connect(func() -> void: figures.ajoute("Argos semé", 600, "esquive"); sons.joue("trouve", 0.5, 0.8))
 	courses.finie.connect(func(i: int, _t: float, med: int, _r: bool) -> void:
@@ -160,6 +167,8 @@ func entre() -> void:
 	lueurs.eteint_tout()
 	for q in Etat.d.relais:
 		lueurs.allume(q, true)
+	for z in Etat.d.zones:
+		lueurs.allume("z_" + z, true)
 	for x in decouvertes.echos:
 		x.n.visible = not Etat.a("echos", str(x.i))
 	for id in decouvertes.caisses:
@@ -236,6 +245,20 @@ func gagne_peau(id: String) -> void:
 		sons.joue("trouve", 0.9)
 		peau_trouvee.emit(id)
 		Etat.garde()
+
+func _terrain(id: String) -> void:
+	var n: int = Etat.d.zones.size()
+	annonce.emit("Terrain conquis  %d / %d" % [n, Baie.ZONES.size()], Baie.ZONES[id].nom)
+	gagne_eclats(40, drone.global_position)
+	drone.batterie = drone.autonomie
+	lueurs.allume("z_" + id)
+	sons.joue("courant", 0.8)
+	_carte_courant()
+	if n >= 15:
+		gagne_peau("vent")
+	if n >= Baie.ZONES.size():
+		gagne_peau("horizon")
+	Etat.garde()
 
 func _echo(i: int) -> void:
 	sons.joue("echo", 0.6)
@@ -538,9 +561,14 @@ func _carte_courant() -> void:
 	if _courant == null:
 		_courant = Image.create(128, 128, false, Image.FORMAT_R8)
 	_courant.fill(Color.BLACK)
+	var ronds := []
 	for q in Etat.d.relais:
-		var c: Vector2 = Baie.QUARTIERS[q].c
-		var r: float = Baie.QUARTIERS[q].r
+		ronds.append(Baie.QUARTIERS[q])
+	for z in Etat.d.zones:
+		ronds.append(Baie.ZONES[z])
+	for l: Dictionary in ronds:
+		var c: Vector2 = l.c
+		var r: float = l.r
 		for y in 128:
 			for x in 128:
 				var w := Vector2((x + 0.5) * 48.0 - 3072.0, (y + 0.5) * 48.0 - 3072.0)

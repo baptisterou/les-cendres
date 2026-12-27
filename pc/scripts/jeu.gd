@@ -2,6 +2,7 @@ class_name Jeu
 extends Node
 ## Le chef d'orchestre : ouverture du studio, chargement, titre, partie, écrans, image.
 
+var _lent := 0.0
 var partie: Partie
 var sons := Sons.new()
 var commandes := Commandes.new()
@@ -389,10 +390,29 @@ func _agit() -> void:
 	if not a.is_empty():
 		a[1].call()
 
+## Tant que le joueur n'a rien choisi, l'image se règle sur sa machine : on descend vite, on ne remonte pas.
+func _adapte(dt: float) -> void:
+	if Etat.r.choisie or Etat.essai or get_tree().paused or not get_window().has_focus():
+		_lent = 0.0
+		return
+	var f := Engine.get_frames_per_second()
+	_lent = _lent + dt if f < 48.0 else maxf(0.0, _lent - dt * 2.0)
+	if _lent > 5.0:
+		_lent = -3.0
+		if int(Etat.r.qualite) > 0:
+			Etat.r.qualite = int(Etat.r.qualite) - 1
+		elif float(Etat.r.echelle) > 0.65:
+			Etat.r.echelle = 0.75 if float(Etat.r.echelle) > 0.8 else 0.6
+		else:
+			return
+		applique_qualite()
+		Etat.garde_reglages()
+
 func _process(dt: float) -> void:
 	_images.text = "%d" % Engine.get_frames_per_second() if Etat.r.images else ""
 	if not _pret:
 		return
+	_adapte(dt)
 	if au_titre:
 		_tt += dt
 		var a := _tt * 0.012 + 0.6

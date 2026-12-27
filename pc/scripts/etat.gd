@@ -8,11 +8,11 @@ const REGLAGES := "user://reglages.json"
 const VIDE := {
 	"version": 1, "chapitre": 0, "etape": 0, "faits": {}, "eclats": 0, "bornes": ["barriere"], "borne": "barriere",
 	"relais": [], "quartiers": [], "echos": [], "baleines": [], "peaux": ["carbone"], "peau": "carbone", "modeles": ["luciole"], "modele": "luciole",
-	"ameliorations": {}, "sac": {"cellule": 1, "impulsion": 0, "blindage": 0}, "records": {}, "defis": [], "caisses": [], "vues": [],
+	"ameliorations": {}, "sac": {"cellule": 1, "impulsion": 0, "blindage": 0}, "records": {}, "defis": [], "zones": [], "caisses": [], "vues": [],
 	"heure": 17.6, "position": null, "temps": 0.0, "km": 0.0, "score": 0, "figures": 0, "arene": {"victoires": 0, "rang": 0}, "fin": "", "balade": false,
 }
 const DEFAUT := {
-	"qualite": 2, "fenetre": false, "vsync": true, "echelle": 1.0, "souris": 1.0, "inverse": false, "champ": 84.0, "roulis": 0.6, "poursuite": true, "acro": false,
+	"qualite": 2, "choisie": false, "fenetre": false, "vsync": true, "echelle": 1.0, "souris": 1.0, "inverse": false, "champ": 84.0, "roulis": 0.6, "poursuite": true, "acro": false,
 	"musique": 0.8, "sons": 0.9, "voix": 0.9, "sous_titres": true, "images": false, "secousses": 1.0, "vibre": true,
 }
 
