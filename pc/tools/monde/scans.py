@@ -59,6 +59,12 @@ def une(k, avant_c):
     ao = carte("AO", "L")
     nor = carte("nor_gl", "RGB")
     h = carte("Displacement", "L")
+    try:                                                     # rugosité mesurée, rapportée à sa moyenne : le jeu garde sa rugosité de base par matière
+        ru = np.asarray(prends(nom, "Rough", taille).convert("L").resize((RN // rep, RN // rep), Image.LANCZOS)).astype(np.float32) / 255
+        ru = np.tile(ru, (rep, rep))
+        RUG[k] = np.clip(ru / max(float(ru.mean()), 1e-3) * 127.5, 0, 255).astype(np.uint8)
+    except Exception as e:
+        print("  pas de rugosité pour", nom, e)
     c = c * (0.45 + 0.55 * ao)[..., None]                    # l'ombre des creux reste peinte dans la couleur
     c = c * (avant_c / np.maximum(c.reshape(-1, 3).mean(0), 1e-3))        # même couleur moyenne qu'avant
     lo, hi = np.percentile(h, (1, 99))
@@ -67,6 +73,10 @@ def une(k, avant_c):
     ny = -(nor[..., 1] - .5) * 1.25                          # la planche du jeu compte le vert vers le bas
     rel = np.stack([np.clip(nx + .5, 0, 1), np.clip(ny + .5, 0, 1), h], -1)
     return (np.clip(c, 0, 1) * 255 + .5).astype(np.uint8), (rel * 255 + .5).astype(np.uint8), f"{nom} ({large:g} m, x{rep})"
+
+
+RN = 256                                                     # la rugosité tient en 256 px par matière
+RUG = np.full((32, RN, RN), 127, np.uint8)
 
 
 if __name__ == "__main__":
@@ -93,6 +103,7 @@ if __name__ == "__main__":
         print(k, note)
     Image.fromarray(coul).save(OUT / "couleur.png", compress_level=1)
     Image.fromarray(rel).save(OUT / "relief.png", compress_level=1)
+    RUG.tofile(OUT / "rugosite.bin")                        # 32 dalles de 256 x 256, un octet : 127 = la rugosité moyenne de la matière
     (OUT / "SOURCES.txt").write_text("Matières scannées : Poly Haven (polyhaven.com), licence CC0.\n" + "\n".join(notes) + "\n")
     if len(sys.argv) > 1:
         Image.fromarray(coul).resize((1024, 2048)).save(sys.argv[1], quality=88)

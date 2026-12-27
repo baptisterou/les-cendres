@@ -96,6 +96,10 @@ func _robot(peau: Dictionary, k: float) -> void:
 	pose.call(_tete, ModeleDrone.cyl(0.10, 0.06, 0.12, 16), Vector3(0, 0, -0.22), feu, Vector3(PI / 2, 0, 0))
 	pose.call(_tete, ModeleDrone.boite(0.38, 0.03, 0.46), Vector3(0, 0.145, 0), sombre)
 
+## Où porte son projecteur.
+func regard() -> Vector3:
+	return -_tete.global_basis.z if _tete else -global_basis.z
+
 func pos() -> Vector3: return global_position
 func vit() -> Vector3: return vitesse
 func en_vie() -> bool: return _mort < 0.0 and is_inside_tree()

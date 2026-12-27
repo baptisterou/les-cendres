@@ -4,6 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_back;
 // Murs, sols, objets : deux matières qui se rongent, part de ciel calculée d'avance, pluie.
 uniform sampler2DArray couleurs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray reliefs : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray rugosites : filter_linear_mipmap, repeat_enable;   // rugosité mesurée des relevés, 0.5 = moyenne de la matière
 uniform sampler2D bruit : filter_linear_mipmap, repeat_enable;
 uniform sampler2D lumiere : filter_linear, repeat_disable, hint_default_white;
 uniform float enduit = 0.0;    // 1 : chaque bâtiment tire sa couleur d'enduit au sort
@@ -65,7 +66,7 @@ void fragment() {
 	vec3 te = teinte.rgb;
 	if (ia == 28) te *= peint * 1.25;
 	ca *= te * (0.80 + 0.42 * g1.b);
-	float rug = RUG[ia];
+	float rug = RUG[ia] * clamp(texture(rugosites, vec3(UV, ids.x)).r * 2.0, 0.45, 1.7);
 	float met = MET[ia];
 	if (teinte.a > 0.01) {
 		vec2 uvb = UV * 0.83 + 0.31;
@@ -76,7 +77,7 @@ void fragment() {
 		float m = smoothstep(0.0, 0.045, k);
 		ca = mix(ca, cb, m) * (1.0 - 0.28 * smoothstep(0.06, 0.0, abs(k)));
 		ra = mix(ra, rb, m);
-		rug = mix(rug, RUG[ib], m);
+		rug = mix(rug, RUG[ib] * clamp(texture(rugosites, vec3(uvb, ids.y)).r * 2.0, 0.45, 1.7), m);
 		met = mix(met, MET[ib], m);
 	}
 	vec2 rn = ra.rg * 2.0 - 1.0;
@@ -107,7 +108,7 @@ void fragment() {
 		met *= 1.0 - eau;
 	}
 	ALBEDO = ca;
-	ROUGHNESS = rug;
+	ROUGHNESS = clamp(rug, 0.04, 1.0);
 	METALLIC = met;
 	SPECULAR = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

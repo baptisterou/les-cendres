@@ -119,7 +119,7 @@ func _physics_process(dt: float) -> void:
 				continue
 			var v := p - m.global_position
 			var d := v.length()
-			if m.vue_t > 5.0 or (d < 48.0 * discret and (-m.global_basis.z).angle_to(v) < 0.75 or d < 9.0) and jeu.drone.vivant() and jeu.combat.voit(m.global_position, p):
+			if m.vue_t > 5.0 or (d < 48.0 * discret and m.regard().angle_to(v) < 0.85 or d < 9.0) and jeu.drone.vivant() and jeu.combat.voit(m.global_position, p):
 				repere = true
 				m.but = p + Vector3.UP * 4.0
 				if vu >= 1.0 or m.vue_t > 5.0:
@@ -131,7 +131,20 @@ func _physics_process(dt: float) -> void:
 					monte(1.0)
 					jeu.sons.joue("reperage", 0.7)
 					break
-		vu = clampf(vu + (dt * 6.0 / 1.1 if repere else -dt * 6.0 / 2.0), 0.0, 1.0)
+		# les projecteurs des mâts : traverser un faisceau alerte, y rester déclenche la chasse
+		var faisceau := false
+		if jeu.drone.vivant():
+			for q in jeu.mats:
+				var mt: Mat = jeu.mats[q]
+				if mt.allume and mt.eclaire(p) and jeu.combat.voit(mt.oeil(), p):
+					faisceau = true
+		if faisceau and not repere:
+			vu = clampf(vu + dt * 6.0 * 2.0, 0.0, 1.0)
+			if vu >= 1.0:
+				vu = 0.0
+				monte(1.0)
+				jeu.sons.joue("reperage", 0.7)
+		vu = clampf(vu + (dt * 6.0 / 1.1 if repere else 0.0 if faisceau else -dt * 6.0 / 2.0), 0.0, 1.0)
 	# chasse
 	if etoiles() > 0 or forces > 0:
 		var v := false

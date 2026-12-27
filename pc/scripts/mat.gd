@@ -55,6 +55,16 @@ void fragment() { float f = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0); float l = st
 	add_child(_bulle)
 	regle(not Etat.a("relais", q))
 
+## Vrai si le point est pris dans l'un des deux faisceaux.
+func eclaire(p: Vector3) -> bool:
+	var v := p - oeil()
+	if v.length() > 90.0:
+		return false
+	for f in _faisceau:
+		if f.visible and (-f.global_basis.z).angle_to(v) < 0.11:
+			return true
+	return false
+
 func oeil() -> Vector3:
 	return global_position + Vector3.UP * H
 
