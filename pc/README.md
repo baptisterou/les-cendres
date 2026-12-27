@@ -48,3 +48,7 @@ Arguments après `--` :
 ## Assembler
 
 `godot --headless --path pc --export-release Windows "build/windows/Angle Mort - La Baie.exe"` (préréglage dans `export_presets.cfg`).
+
+## Biomes
+
+`python3 tools/monde/biomes.py` se lance après `correze.py` (et avant l'import Godot). Il découpe la campagne en douze pays (cultures, lavandes, vignes, vergers, lande, marais...), écrit `biomes.png` (teinte du sol lue par `terrain.gdshader`), plante haies, rangs et vergers dans `arbres.bin`, ajoute un terrain de vol par pays et par hameau dans `zones.json` et les guirlandes d'éclats de `guirlandes.json`.

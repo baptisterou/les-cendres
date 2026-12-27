@@ -41,6 +41,12 @@ static func charge() -> void:
 	gs.global_shader_parameter_set("g_normale", _garde[1])
 	_garde.append(load("res://assets/monde/masques.png"))
 	gs.global_shader_parameter_set("g_masques", _garde[2])
+	var bi := (load("res://assets/monde/biomes.png") as Texture2D).get_image()
+	if bi.is_compressed():
+		bi.decompress()
+	bi.generate_mipmaps()
+	_garde.append(ImageTexture.create_from_image(bi))
+	gs.global_shader_parameter_set("g_biomes", _garde[3])
 
 static var _garde: Array[Texture2D] = []
 

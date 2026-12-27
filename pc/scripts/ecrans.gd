@@ -285,6 +285,16 @@ func _page_carte() -> void:
 	im.texture = load("res://assets/monde/carte.png")
 	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fond.add_child(im)
+	# la carte est toujours orientée le nord en haut : les quatre points cardinaux sur ses bords
+	for k in [["NORD", Vector2(0.5, 0.0), Vector2(-60, 18)], ["SUD", Vector2(0.5, 1.0), Vector2(-60, -58)], ["OUEST", Vector2(0.0, 0.5), Vector2(22, -20)], ["EST", Vector2(1.0, 0.5), Vector2(-142, -20)]]:
+		var cardinal := Style.texte(k[0], 34, Style.ORANGE if k[0] == "NORD" else Style.BLANC, Style.gras)
+		cardinal.size = Vector2(120, 40)
+		cardinal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cardinal.position = fond.size * k[1] + k[2]
+		cardinal.z_index = 5
+		cardinal.add_theme_constant_override("outline_size", 8)
+		cardinal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		fond.add_child(cardinal)
 	var z := 1.35
 	var d := p.drone.global_position
 	_carte_d = {"im": im, "fond": fond, "z": z, "c": Vector2((d.x + 3072) / 6144.0, (d.z + 7488) / 10560.0), "tire": false, "pts": []}

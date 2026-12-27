@@ -48,6 +48,7 @@ void fragment() { vec2 p = UV * 2.0 - 1.0; float r = length(p); float s = sin(ca
 	_cm.shader = s
 	_cm.set_shader_parameter("carte", load("res://assets/monde/carte.png"))
 	_carte.material = _cm
+	_carte.show_behind_parent = true       # les repères dessinés par le HUD passent au-dessus de la carte
 	add_child(_carte)
 	_qui = _l("", 22, Style.ORANGE, Style.gras)
 	_dit = _l("", 33, Style.BLANC, Style.fin)
@@ -320,7 +321,13 @@ func _draw() -> void:
 	var po: float = _portee * 6144.0
 	for id in jeu.bornes:
 		var b: Borne = jeu.bornes[id]
-		_point(c, b.position - p, po, Style.VERT if b.ouverte else Color(0.6, 0.65, 0.65), 4.5, false)
+		if b == jeu.proche:
+			continue
+		_point(c, b.position - p, po, Style.VERT if b.ouverte else Color(0.6, 0.65, 0.65), 5.5, false)
+	if jeu.proche:                                            # la recharge la plus proche : toujours là, ramenée au bord si elle est loin
+		var q := _point(c, jeu.proche.position - p, po, Style.VERT if jeu.proche.ouverte else Style.ORANGE, 8.5, true)
+		draw_arc(q, 13.0 + 2.5 * sin(_t * 4.0), 0, TAU, 32, Color(Style.VERT if jeu.proche.ouverte else Style.ORANGE, 0.85), 2.0, true)
+		draw_colored_polygon(PackedVector2Array([q + Vector2(1.5, -6), q + Vector2(-3.5, 1), q + Vector2(-0.5, 1), q + Vector2(-1.5, 6), q + Vector2(3.5, -1), q + Vector2(0.5, -1)]), Color(0.02, 0.08, 0.07))
 	for q in jeu.mats:
 		if jeu.mats[q].allume and jeu.acte() > 0:
 			_point(c, jeu.mats[q].position - p, po, Style.ROUGE, 5.0, false)
@@ -340,7 +347,10 @@ func _draw() -> void:
 		_point(c, but - p, po, Style.ORANGE, 7.0, true)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Color.WHITE)
 	var no := Vector2(sin(d.cap), -cos(d.cap)) * (R - 13)
-	draw_string(Style.gras, c + no + Vector2(-20, 7), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 20, Color(1, 1, 1, 0.8))
+	draw_string(Style.gras, c + no + Vector2(-20, 7), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 20, Style.ORANGE)
+	for k in 3:                                               # est, sud, ouest : plus discrets que le nord
+		no = Vector2(-no.y, no.x)
+		draw_string(Style.demi, c + no + Vector2(-20, 6), ["E", "S", "O"][k], HORIZONTAL_ALIGNMENT_CENTER, 40, 16, Color(1, 1, 1, 0.6))
 	# objectif
 	if _obj.text != "":
 		_losange(Vector2(46, 66), 7, Style.ORANGE if jeu.recit.active or jeu.courses.en_cours >= 0 else Color(Style.ORANGE, 0.6))
@@ -446,11 +456,12 @@ func _ligne(p: Vector2, t: String, c: Color) -> void:
 	draw_string_outline(Style.demi, p - Vector2(400, 0), t, HORIZONTAL_ALIGNMENT_RIGHT, 400, 26, 5, Color(0, 0, 0, 0.5))
 	draw_string(Style.demi, p - Vector2(400, 0), t, HORIZONTAL_ALIGNMENT_RIGHT, 400, 26, c)
 
-func _point(c: Vector2, v: Vector3, portee: float, co: Color, r: float, bord: bool) -> void:
+func _point(c: Vector2, v: Vector3, portee: float, co: Color, r: float, bord: bool) -> Vector2:
 	var q := Vector2(v.x, v.z).rotated(jeu.drone.cap) / portee * R
 	if q.length() > R - 8:
 		if not bord:
-			return
+			return c
 		q = q.normalized() * (R - 8)
 	_losange(c + q, r + 1.5, Color(0, 0, 0, 0.6))
 	_losange(c + q, r, co)
+	return c + q

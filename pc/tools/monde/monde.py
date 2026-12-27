@@ -1310,7 +1310,7 @@ def forets():
     uu = (np.arange(N) * PAS)[None, :] + gh * 26; vv = (np.arange(N) * PAS)[:, None] + np.roll(gh, 300, 1) * 26
     haie = (np.minimum(np.abs((uu / 170) % 1 - .5), np.abs((vv / 125) % 1 - .5)) < .028) & ~bosquet & ~BATI & (H > 3.2) & (pente < .55) & (MK[..., 2] < 60)
     raide = bosquet[iz, ix]
-    dens = np.where(jardin, 0, np.where(raide, np.maximum(dens, .62 - .25 * np.clip((h_ - 300) / 130, 0, 1)), np.where(haie[iz, ix], .8, 0)))
+    dens = np.where(jardin, 0, np.where(raide, np.maximum(dens, .62 - .25 * np.clip((h_ - 300) / 130, 0, 1)), 0))          # les haies sont plantées par biomes.py
     MK[..., 0] = np.clip(gaussian_filter(bosquet.astype(np.float32), 1.5) * 215, 0, 255).astype(np.uint8)
     hasard = al.random(X.shape)
     foret = hasard < dens
@@ -1351,6 +1351,8 @@ def forets():
     garde = ch[(q[:, 1] + DEMI).astype(int).clip(0, N * 3 - 1), (q[:, 0] + DEMI).astype(int).clip(0, N * 3 - 1)] == 0
     print("arbres ôtés des chaussées :", int((~garde).sum()))
     q = q[garde]
+    # la campagne libre, pour biomes.py : ni bâti, ni jardin, ni chaussée, ni lieu
+    np.save("/tmp/pc/baie_campagne.npy", libre & ~BATI & (MK[..., 2] < 60) & (ch.reshape(N, 3, N, 3).max((1, 3)) == 0))
     y = sols(q[:, :2]) - .08
     t = np.stack([q[:, 0], y, q[:, 1], q[:, 2], al.uniform(0, 6.283, len(q)), q[:, 3]], 1).astype(np.float32)
     # rangés par carrés de 256 m

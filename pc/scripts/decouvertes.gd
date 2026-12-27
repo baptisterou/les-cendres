@@ -209,6 +209,15 @@ func _seme() -> void:
 				3: p += Vector3(cos(i) * 5.0, h + 14.0 - u * (h + 10.0), sin(i) * 5.0)              # un piqué
 			p.y = maxf(p.y, maxf(Relief.hauteur(p.x, p.z), 0.0) + 2.0)
 			eclats[cle] = _degage(p, 0.5)
+	# la campagne et les hauteurs : une guirlande dans chaque creux où rien d'autre n'attend (tools/monde/biomes.py)
+	if FileAccess.file_exists("res://assets/monde/guirlandes.json"):
+		var fils: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/monde/guirlandes.json"))
+		for i in fils.size():
+			for j in fils[i].size():
+				var cle := "g%d_%d" % [i, j]
+				if not Etat.d.vues.has(cle):
+					var v: Array = fils[i][j]
+					eclats[cle] = Vector3(v[0], maxf(v[1], Relief.hauteur(v[0], v[2]) + 2.0), v[2])
 	_mm = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

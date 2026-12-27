@@ -211,7 +211,7 @@ def arbres(H, F, MK, eau, route, terre, bati, pres):
     haie = (np.minimum(np.abs((u / 150) % 1 - .5), np.abs((v / 115) % 1 - .5)) < .03) & (F < .3)
     jardin = (distance_transform_edt(~bati) * PAS < 22) & ~bati
     dens = np.clip(F * .9, 0, .86)
-    dens = np.where(haie, .8, dens)
+    # les haies sont plantées par biomes.py
     dens = np.maximum(dens, np.where(jardin, .10, np.where(F < .3, .012, 0)))
     r = al.random(X.shape)
     ok = (r < dens[iz, ix]) & libre[iz, ix]
@@ -452,9 +452,17 @@ if __name__ == "__main__":
     bornes = recharges(H, eau, bati)                      # ni arbre ni haie sur une borne
     for b in bornes:
         T = T[np.hypot(T[:, 0] - b[1], T[:, 2] - b[2]) > 8.0]
+    camp = ~(binary_dilation(bati, iterations=1) | (route > .2) | (terre > .4) | binary_dilation(eau, iterations=1)) & (distance_transform_edt(~bati) * PAS >= 22)
+    camp &= ch.reshape(NZ, 3, N, 3).max((1, 3)) == 0
+    xs = -DEMI + np.arange(N) * PAS; zs = Z0 + np.arange(NZ) * PAS
+    for b in bornes:
+        camp &= np.hypot(xs[None, :] - b[1], zs[:, None] - b[2]) > 9
+    np.save(TMP / "cz_eau.npy", eau)
+    np.save(TMP / "cz_campagne.npy", camp)                # la campagne libre, pour biomes.py
     Tb = np.fromfile(baie("arbres.bin", 0), np.float32).reshape(-1, 6)
     Tb = Tb[Tb[:, 2] > -DEMI]
     np.concatenate([T, Tb]).tofile(A / "arbres.bin")
+    shutil.copy2(A / "arbres.bin", TMP / "arbres_avant_biomes.bin")
     (TMP / "cz_arbres.taille").write_text(str((A / "arbres.bin").stat().st_size))
     MKb = np.asarray(Image.open(baie("masques.png", 0)))
     Image.fromarray(np.concatenate([MK, MKb]), "RGBA").save(A / "masques.png", compress_level=3)

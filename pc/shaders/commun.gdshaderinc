@@ -9,6 +9,7 @@ global uniform vec4 g_drone;         // position, souffle des hélices
 global uniform sampler2D g_hauteur : filter_linear, repeat_enable;
 global uniform sampler2D g_normale : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D g_masques : filter_linear_mipmap, repeat_enable;
+global uniform sampler2D g_biomes : source_color, filter_linear_mipmap, repeat_enable;   // teinte des cultures et des landes, force en alpha
 
 const float DEMI = 3072.0;
 const float PAS = 3.0;

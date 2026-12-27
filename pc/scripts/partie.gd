@@ -331,7 +331,30 @@ func voyage(id: String) -> void:
 	_a_la_borne()
 	drone.invincible = 1.0
 
+var proche: Borne                 # la borne la plus proche : son faisceau monte dans le ciel, la mini-carte la montre toujours
+var _proche_t := 0.0
+
+func _faisceau_proche(dt: float) -> void:
+	_proche_t -= dt
+	if _proche_t > 0.0:
+		return
+	_proche_t = 0.4
+	var m: Borne = null
+	var dm := 1e18
+	for id in bornes:
+		var l: float = bornes[id].position.distance_squared_to(drone.global_position)
+		if l < dm:
+			dm = l
+			m = bornes[id]
+	if m != proche:
+		if proche:
+			proche.phare(false)
+		proche = m
+		if proche:
+			proche.phare(true)
+
 func _bornes(dt: float) -> void:
+	_faisceau_proche(dt)
 	var p := drone.global_position
 	for id in bornes:
 		var b: Borne = bornes[id]

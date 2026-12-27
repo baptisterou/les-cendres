@@ -56,6 +56,9 @@ void fragment() {
 	float sec = smoothstep(0.42, 0.90, va + wp.y * 0.0004 + pente * 0.5) * mix(0.35, 1.0, smoothstep(-3600.0, -2700.0, wp.z));   // Corrèze reste verte
 	vec3 ch = herbe.rgb * mix(vec3(1.22, 1.42, 0.90), vec3(2.05, 1.85, 1.08), sec);
 	ch = mix(ch, ch * vec3(0.80, 0.95, 0.85), mk.r * 0.6);
+	// les pays : cultures en rangs, lavandes, landes, marais... chacun teinte son herbe
+	vec4 pays = texture(g_biomes, uv_monde(wp.xz));
+	ch = mix(ch, pays.rgb * (0.40 + 0.42 * herbe.a), pays.a);
 	vec3 c = ch;
 	float h = herbe.a;
 	vec2 n = nh;
