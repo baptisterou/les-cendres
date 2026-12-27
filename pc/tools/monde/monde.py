@@ -792,6 +792,29 @@ def tissu():
     pris = (np.asarray(im) > 0) | binary_dilation(MK[..., 1] > 40, iterations=3)
     ok = (H > 3.2) & (pente < .21) & ~pris & (np.abs(np.arange(N) * PAS - DEMI)[None, :] < DEMI - 30) & (np.abs(np.arange(N) * PAS - DEMI)[:, None] < DEMI - 30)
     bon = lambda x, z: ok[int((z + DEMI) / PAS), int((x + DEMI) / PAS)]
+    # les axes où les rues viennent se brancher : routes au sol, tour de la ville
+    ax = Image.new("L", (N, N)); da = ImageDraw.Draw(ax)
+    for r in ROUTES.values():
+        if r["nom"] in ("autoroute", "rail", "pont"):
+            continue
+        q = [(p[0], p[2]) for p, h_ in zip(r["pts"], r["haut"]) if not h_]
+        da.line(px(q), fill=255, width=1)
+    da.line(px([P.polaire(P.RAYONS[-1], a) for a in np.linspace(P.ANGLES[0], P.ANGLES[-1], 200)]), fill=255, width=1)
+    for a in (P.ANGLES[0], P.ANGLES[-1]):
+        da.line(px([P.polaire(P.RAYONS[0], a), P.polaire(P.RAYONS[-1], a)]), fill=255, width=1)
+    daxe = distance_transform_edt(np.asarray(ax) == 0) * PAS
+    couloir = (daxe < 34) & (H > 3.2) & (pente < .3) & ~binary_dilation(MK[..., 1] > 40, iterations=3) | (daxe < 6)
+    for e in emprises:                                     # jamais à travers un lieu
+        pass
+    lieu = Image.new("L", (N, N)); dl = ImageDraw.Draw(lieu)
+    for e in emprises:
+        dl.polygon(px(e.buffer(5).exterior.coords), fill=255)
+    for e in clairieres:
+        dl.polygon(px(e.buffer(4).exterior.coords), fill=255)
+    for nom in P.PADS:
+        x, z, a, b = P.PADS[nom][:4]; dl.rectangle(px([(x - a - 12, z - b - 12), (x + a + 12, z + b + 12)]), fill=255)
+    couloir &= ~(np.asarray(lieu) > 0)
+    passe = ok | couloir
     # les quartiers : un semis de centres, chacun son genre et son orientation
     pas = 400.0
     u = np.arange(-DEMI + pas / 2, DEMI, pas)
@@ -808,18 +831,16 @@ def tissu():
         T = GENRES_TISSU[noms[g.choice(len(noms), p=w)]]
         th = g.uniform(0, math.pi)
         U, V = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
-        ici = lambda x, z: bon(x, z) and arbre.query((x, z))[1] == k
+        def ici(x, z):                                      # dans le quartier, à 9 m au moins de sa limite
+            if not bon(x, z):
+                return False
+            (d1, d2), (k1, k2) = arbre.query((x, z), k=2)
+            return k1 == k and (d2 * d2 - d1 * d1) / (2 * math.hypot(*(S[k1] - S[k2]))) > 9.0
+        O = np.array([sx, sz])
         R = 380
         for kv in range(-int(R / T["bv"]), int(R / T["bv"]) + 1):            # les rues, puis leurs deux rangées
             v0 = kv * T["bv"]
-            run = None
-            for uu in np.arange(-R, R + 6, 6.0):
-                p = np.array([sx, sz]) + U * uu + V * v0
-                if abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and ici(*p):
-                    run = run or [p]; fin = p
-                elif run:
-                    RUES.append((*run[0], *fin)); run = None
-            if run: RUES.append((*run[0], *fin))
+            RUES.extend(balaye(O + V * v0, U, R, k, arbre, S, passe, daxe, 0))
             for s in (1, -1):
                 a = math.pi - th if s > 0 else -th
                 uu = -R + g.uniform(0, 8)
@@ -851,17 +872,28 @@ def tissu():
                             TISSU.setdefault(f"voiture{g.integers(8)}", []).append([round(float(v), 2) for v in (q[0], sol(*q) + .1, q[1], (th + math.pi / 2 + g.normal(0, .12) + math.pi * g.integers(2)) % (2 * math.pi))])
                     uu += wd + g.uniform(*T["ecart"])
         for ku in range(-int(R / T["bu"]), int(R / T["bu"]) + 2):            # rues de traverse
-            u0 = (ku - .5) * T["bu"]
-            run = None
-            for vv in np.arange(-R, R + 6, 6.0):
-                p = np.array([sx, sz]) + U * u0 + V * vv
-                if abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and ici(*p):
-                    run = run or [p]; fin = p
-                elif run:
-                    RUES.append((*run[0], *fin)); run = None
-            if run: RUES.append((*run[0], *fin))
-    for x0, z0, x1, z1 in RUES:
-        dr.line(px([(x0, z0), (x1, z1)]), fill=255, width=3)
+            RUES.extend(balaye(O + U * (ku - .5) * T["bu"], V, R, k, arbre, S, passe, daxe, 1))
+    # un boulevard sur chaque limite entre deux quartiers : toutes les rues y débouchent
+    from scipy.spatial import Voronoi
+    vor = Voronoi(S)
+    for (ka, kb), (va, vb) in zip(vor.ridge_points, vor.ridge_vertices):
+        if va < 0 or vb < 0:
+            continue
+        A_, B_ = vor.vertices[va], vor.vertices[vb]
+        L = math.hypot(*(B_ - A_))
+        if L < 12:
+            continue
+        run = None
+        for t in np.r_[np.arange(0, L, 6.0), L]:
+            p = A_ + (B_ - A_) * t / L
+            if abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and passe[int((p[1] + DEMI) / PAS), int((p[0] + DEMI) / PAS)]:
+                run = run or [p]; fin = p
+            elif run:
+                if math.hypot(*(fin - run[0])) > 20: RUES.append((*run[0], *fin, 2))
+                run = None
+        if run and math.hypot(*(fin - run[0])) > 20: RUES.append((*run[0], *fin, 2))
+    for x0, z0, x1, z1, g_ in RUES:
+        dr.line(px([(x0, z0), (x1, z1)]), fill=255, width=4 if g_ == 2 else 3)
         L = math.hypot(x1 - x0, z1 - z0)
         if L > 30:                                          # réverbères
             dx, dz = (x1 - x0) / L, (z1 - z0) / L
@@ -870,9 +902,57 @@ def tissu():
                 e = Polygon([(q[0] - 1, q[1] - 1), (q[0] + 1, q[1] - 1), (q[0] + 1, q[1] + 1), (q[0] - 1, q[1] + 1)])
                 if bon(*q) and not any(e.intersects(o) for o in _proches(e)):
                     TISSU.setdefault("lampadaire" if g.random() < .7 else "poteau", []).append([round(float(v), 2) for v in (q[0], sol(*q), q[1], (math.atan2(-dz, -dx) + math.pi / 2) % (2 * math.pi))])
-    RUE = np.asarray(rue) > 0
+    RUE = (np.asarray(rue) > 0) & (ok | (couloir & (daxe > 5)))
+    w = gaussian_filter(RUE.astype(np.float32), .8)        # la chaussée ne penche pas en travers
+    H[:] = H * (1 - w) + gaussian_filter(H, 2.2) * w
     BATI = binary_dilation(RUE, iterations=9) & ok
     print("tissu", nb, "bâtiments,", len(RUES), "rues, %.1f km² bâtis" % (BATI.sum() * PAS * PAS / 1e6), {n: len(l) for n, l in TISSU.items()})
+
+
+def balaye(o, d, R, k, arbre, S, passe, daxe, genre):
+    """Les tronçons d'une rue droite dans le quartier k : chacun va jusqu'à la limite du quartier, ou jusqu'à l'axe de la route qu'il rejoint."""
+    def bout(dedans, dehors):
+        p, q = o + d * dedans, o + d * dehors
+        k2 = arbre.query(q)[1]
+        if k2 != k:                                         # pile sur la médiatrice
+            a, b = S[k], S[k2]
+            den = 2 * np.dot(q - p, b - a)
+            if abs(den) > 1e-6:
+                t = (np.dot(b, b) - np.dot(a, a) - 2 * np.dot(p, b - a)) / den
+                if 0 <= t <= 1:
+                    return dedans + (dehors - dedans) * t
+        return dedans
+    g = lambda u: (int((o[1] + d[1] * u + DEMI) / PAS), int((o[0] + d[0] * u + DEMI) / PAS))
+    def vaut(u):
+        p = o + d * u
+        return abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and passe[g(u)] and arbre.query(p)[1] == k
+    us = np.arange(-R, R + 6, 6.0)
+    v = [vaut(u) for u in us]
+    out, i = [], 0
+    while i < len(us):
+        if not v[i]:
+            i += 1; continue
+        j = i
+        while j + 1 < len(us) and v[j + 1]:
+            j += 1
+        a, b = us[i], us[j]
+        for cote in (0, 1):                                 # un bout dans le couloir d'une route : il s'arrête sur l'axe
+            e = a if cote == 0 else b
+            pas = 3.0 if cote == 0 else -3.0
+            if daxe[g(e)] < 34:
+                c = [e + pas * n for n in range(0, 14) if a <= e + pas * n <= b]
+                m = min(c, key=lambda u: daxe[g(u)])
+                if daxe[g(m)] < 7: e = m
+            elif cote == 0 and i > 0:
+                e = bout(a, us[i - 1])
+            elif cote == 1 and j + 1 < len(us):
+                e = bout(b, us[j + 1])
+            if cote == 0: a = e
+            else: b = e
+        if b - a > 14:
+            out.append((*(o + d * a), *(o + d * b), genre))
+        i = j + 1
+    return out
 
 
 RELAIS = [(-1180, 60), (150, 1010), (420, 380), (-330, -1130), (1520, 520), (-500, -1580), (1000, -400), (2080, -1840), (900, -2470), (-1750, -930), (1330, 1560), (2420, 1660), (300, 900), (-1330, -470)]
@@ -982,7 +1062,7 @@ def voies():
     """Chaussées, trottoirs, autoroute, rail et câbles, taillés par carrés de 384 m."""
     M = Module(7)
     M.densite = 1
-    asph, bet, blanc = Mat("asphalte", "gravats", .34, (1.05, 1.05, 1.08)), Mat("beton", "mousse", .3, (1.05, 1.03, .98)), Mat("peinture", "asphalte", .52, (1.05, 1.03, .97))
+    asph, bet, blanc = Mat("beton_sol", "gravats", .25, (.72, .72, .76)), Mat("beton", "mousse", .3, (1.05, 1.03, .98)), Mat("peinture", "asphalte", .40, (1.08, 1.06, 1.0))
     pav = Mat("paves", "mousse", .3, (1.05, 1.02, .98))
     y = lambda q: sols([q])[0]
     def bande(pts, n, u0, u1, m, dy=0.0, col=False, pas=4):
@@ -1118,7 +1198,8 @@ def voies():
             ok = (t < .0) | (t > 1.0)
         else:
             ok = np.ones(len(q), bool)
-        m = Mat("asphalte", "herbe" if nom in ("sanatorium", "saint_loup", "observatoire", "barrage", "combe") else "gravats", .42, (1.0, 1.0, 1.02))
+        m = Mat("asphalte", "herbe" if nom in ("sanatorium", "saint_loup", "observatoire", "barrage", "combe") else "gravats", .30, (1.45, 1.43, 1.42))
+        m = Mat("beton_sol", "herbe" if nom in ("sanatorium", "saint_loup", "observatoire", "barrage", "combe") else "gravats", .28, (.76, .75, .77))
         for i in range(len(q) - 1):
             if not (ok[i] and ok[i + 1]):
                 continue
@@ -1135,6 +1216,26 @@ def voies():
                 Q(a - n[i] * w - (0, 1, 0), a + n[i] * w - (0, 1, 0), b + n[i + 1] * w - (0, 1, 0), b - n[i + 1] * w - (0, 1, 0), bet, 9)
                 if i % 8 == 0 and h > 4:
                     M.boite(a - (0, h / 2 + .8, 0), (7, h, 1.6), bet, rot_y(math.atan2(-(q[i + 1] - a)[2] * -1 * 0 + (q[i + 1] - a)[0], (q[i + 1] - a)[2])), 5)
+    # rues des faubourgs, boulevards entre les quartiers
+    rue_m, boul_m = Mat("beton_sol", "gravats", .28, (.84, .83, .82)), Mat("beton_sol", "gravats", .25, (.72, .72, .76))
+    long = 0.0
+    for k, (x0, z0, x1, z1, g_) in enumerate(RUES):
+        L = math.hypot(x1 - x0, z1 - z0)
+        long += L
+        nseg = max(1, int(round(L / 8)))
+        t = np.linspace(0, 1, nseg + 1)
+        q = np.stack([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t], 1)
+        d = np.array([x1 - x0, z1 - z0]) / L; nn = np.array([-d[1], d[0]])
+        w = 4.0 if g_ == 2 else 3.0
+        yy = np.maximum.reduce([sols(q + nn * u) for u in (-w, -w / 2, 0, w / 2, w)]) + (.05, .062, .074)[g_] + (k % 3) * .004
+        P3 = lambda i, u, e=0.0: np.array([q[i, 0] + nn[0] * u, yy[i] + e, q[i, 1] + nn[1] * u])
+        for i in range(nseg):
+            M.quad(P3(i, w), P3(i, -w), P3(i + 1, -w), P3(i + 1, w), boul_m if g_ == 2 else rue_m, 9, inverse=True)
+            if g_ == 2 and i % 2 == 0:                       # ligne discontinue des boulevards
+                a, b = P3(i, 0, .014), (P3(i, 0, .014) + P3(i + 1, 0, .014)) / 2
+                n3 = np.array([nn[0], 0, nn[1]]) * .07
+                M.quad(a + n3, a - n3, b - n3, b + n3, blanc, 9, inverse=True)
+    print("rues : %.0f km de chaussée" % (long / 1000))
     # piste de l'aérodrome
     X, Z, y0 = -1950, -1000, 46.0
     for i in range(110):
@@ -1283,8 +1384,8 @@ def carte():
         d.line(px([P.polaire(r, a) for a in np.linspace(P.ANGLES[0], P.ANGLES[-1], 60)]), fill=(92, 112, 118), width=3)
     for a in P.ANGLES:
         d.line(px([P.polaire(P.RAYONS[0], a), P.polaire(P.RAYONS[-1], a)]), fill=(92, 112, 118), width=3)
-    for x0, z0, x1, z1 in RUES:
-        d.line(px([(x0, z0), (x1, z1)]), fill=(74, 92, 98), width=2)
+    for x0, z0, x1, z1, g_ in RUES:
+        d.line(px([(x0, z0), (x1, z1)]), fill=(96, 116, 122) if g_ == 2 else (84, 102, 108), width=3 if g_ == 2 else 2)
     for g in emprises:
         q = px(g.exterior.coords)
         if g.area > 40:

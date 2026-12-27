@@ -20,7 +20,7 @@ void vertex() {
 	float m = smoothstep(k.y * 0.72, k.y * 0.96, d);
 	vec2 imp = fract(VERTEX.xz * 0.5) * 2.0;      // sommets impairs : glissent vers la maille du dessus
 	p -= imp * k.x * m;
-	wp = vec3(p.x, relief(p) - enfonce, p.y);
+	wp = vec3(p.x, relief(p) - enfonce * k.x, p.y);   // ombres : plus la maille est grossière, plus elle s'enfonce
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
 	NORMAL = normale_sol(p, 0.0);
 	TANGENT = vec3(1.0, 0.0, 0.0);

@@ -116,7 +116,60 @@ def terrain():
     k = int(560 / PAS) + 1                                   # la baie vue dans un miroir : le raccord est continu
     mir = np.zeros_like(H); mir[-k:] = Hb[:k][::-1]
     H = H * (1 - t) + mir * t
+    # dans le raccord, les collines de la baie reviennent : chaque route s'y taille un lit au profil doux
+    r0 = NZ - k - 40
+    B = H[r0:].copy()
+    loin = distance_transform_edt(~bati[r0:]) * PAS
+    for v in D["voies"]:
+        if v["c"] == "rail" or len(v["p"]) < 2:
+            continue
+        for q in morceaux(v["p"], Z0 + r0 * PAS + 4):
+            if len(q) < 3:
+                continue
+            larg = LARGEUR.get(v["c"], 4.0)
+            y = sols(H, q)
+            y = gaussian_filter(np.pad(y, 60, mode="edge"), 7 if v["c"] not in TERRE else 3)[60:-60]
+            im = np.full(B.shape, np.nan, np.float32)
+            ix = np.round((q[:, 0] + DEMI) / PAS).astype(int).clip(0, N - 1); iz = (np.round((q[:, 1] - Z0) / PAS).astype(int) - r0).clip(0, len(B) - 1)
+            im[iz, ix] = y
+            j0, j1 = max(0, ix.min() - 20), min(N, ix.max() + 21)
+            dd, (jz, jx) = distance_transform_edt(np.isnan(im[:, j0:j1]), return_indices=True)
+            dd *= PAS
+            cible = im[:, j0:j1][jz, jx]
+            w = 1 - np.clip((dd - larg / 2 - 2) / (5 + 12 * np.clip(np.abs(B[:, j0:j1] - cible) / 8, 0, 1)), 0, 1)
+            w = w * w * (3 - 2 * w) * np.clip((np.arange(len(B)) - 20) / 60, 0, 1)[:, None] * np.clip((loin[:, j0:j1] - 3) / 5, 0, 1) * ~eau[r0:, j0:j1]
+            B[:, j0:j1] = B[:, j0:j1] * (1 - w) + (cible - .1) * w
+    H[r0:] = B
     return H.astype(np.float32), Hb, eau, niveau, route, terre, bati
+
+
+def morceaux(p, zmin=-1e9, pas=4.0):
+    """La voie rééchantillonnée tous les 4 m, coupée net aux bords du monde : ses tronçons entre zmin et le raccord avec la baie."""
+    p = np.array(p, float)
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    if d[-1] < 2:
+        return []
+    t = np.linspace(0, d[-1], max(2, int(d[-1] / pas) + 1))
+    q = np.stack([np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])], 1)
+    zmax = -DEMI
+    ok = (np.abs(q[:, 0]) < DEMI - 4) & (q[:, 1] > max(Z0 + 4, zmin)) & (q[:, 1] <= zmax)
+    out, i = [], 0
+    while i < len(q):
+        if not ok[i]:
+            i += 1; continue
+        j = i
+        while j + 1 < len(q) and ok[j + 1]:
+            j += 1
+        m = [q[k_] for k_ in range(i, j + 1)]
+        for bout, vois in ((0, i - 1), (-1, j + 1)):         # le point exact sur le raccord
+            if 0 <= vois < len(q) and q[vois, 1] > zmax:
+                a, b = m[bout], q[vois]
+                c = a + (b - a) * (zmax - a[1]) / (b[1] - a[1])
+                m.insert(0, c) if bout == 0 else m.append(c)
+        if len(m) > 1:
+            out.append(np.array(m))
+        i = j + 1
+    return out
 
 
 def masques(H, eau, route, terre, bati):
@@ -174,68 +227,79 @@ def arbres(H, F, MK, eau, route, terre, bati, pres):
 
 
 def voies(H, eau, niveau):
-    """Chaussées posées sur le terrain, ponts de pierre là où la rue passe l'eau."""
+    """Chaussées posées sur le terrain, marquage, bas-côtés, chemins de terre, ponts de pierre là où la rue passe l'eau."""
     import outils
     from outils import Mat, Module
     M = Module(19)
     M.densite = 1
-    asph = Mat("asphalte", "gravats", .30, (1.05, 1.05, 1.08))
-    vieux = Mat("asphalte", "mousse", .34, (1.12, 1.10, 1.04))
-    pav = Mat("paves", "mousse", .3, (1.05, 1.02, .98))
+    asph = Mat("beton_sol", "gravats", .25, (.72, .72, .76))
+    vieux = Mat("beton_sol", "gravats", .30, (.84, .83, .81))
+    pav = Mat("beton_sol", "paves", .42, (1.16, 1.13, 1.06))
     pierre = Mat("pierre", "mousse", .25, (.95, .93, .88))
+    blanc = Mat("peinture", "asphalte", .40, (1.08, 1.06, 1.0))
+    bas_cote = Mat("gravats", "herbe", .40, (1.30, 1.22, 1.08))
+    chemin = Mat("gravats", "herbe", .30, (1.42, 1.26, 1.02))
+    RANG = dict(motorway=.115, primary=.105, secondary=.105, tertiary=.095, residential=.085, unclassified=.085, living_street=.08, service=.075, unknown=.075)
     large = binary_dilation(eau, iterations=2)
-    ponts = 0
+    ponts, long = 0, {}
     for v in D["voies"]:
-        if v["c"] in TERRE or v["c"] == "rail" or len(v["p"]) < 2:
+        if v["c"] == "rail" or len(v["p"]) < 2:
             continue
+        terre = v["c"] in TERRE
         w = LARGEUR.get(v["c"], 4.0) / 2
-        p = np.array(v["p"], float)
-        d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
-        if d[-1] < 2:
-            continue
-        t = np.linspace(0, d[-1], max(2, int(d[-1] / 4) + 1))
-        q = np.stack([np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])], 1)
-        ok = (np.abs(q[:, 0]) < DEMI - 4) & (q[:, 1] > Z0 + 4) & (q[:, 1] < -DEMI - 300)
-        if ok.sum() < 2:
-            continue
-        g = np.gradient(q, axis=0); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9
-        n = np.stack([-g[:, 1], g[:, 0]], 1)
-        y = np.maximum.reduce([sols(H, q + n * k * w) for k in (-1, -.5, 0, .5, 1)]) + .07
-        sur = large[((q[:, 1] - Z0) / PAS).astype(int).clip(0, NZ - 1), ((q[:, 0] + DEMI) / PAS).astype(int).clip(0, N - 1)]
-        pont = np.zeros(len(q), bool)
-        i = 0
-        while i < len(q):                                    # tablier tendu d'une rive à l'autre
-            if sur[i]:
-                j = i
-                while j < len(q) and sur[j]:
-                    j += 1
-                a, b = max(0, i - 2), min(len(q) - 1, j + 1)
-                haut = max(y[a], y[b], float(sols(niveau, q[i:j]).max()) + 2.4)
-                k = np.arange(a, b + 1)
-                bosse = np.sin(np.linspace(0, math.pi, len(k))) * .5
-                y[k] = np.maximum(y[k], np.linspace(max(y[a], haut - .4), max(y[b], haut - .4), len(k)) + bosse)
-                pont[a:b + 1] = True
-                ponts += 1
-                i = j
-            else:
-                i += 1
-        mt = pav if v["c"] in ("living_street",) or (v["c"] in ("residential", "service") and math.hypot(q[0, 0] - 200, q[0, 1] + 6400) < 170) else asph if v["c"] in ("motorway", "secondary", "tertiary", "primary") else vieux
-        P3 = lambda i, k, dy=0.0: np.array([q[i, 0] + n[i, 0] * k, y[i] + dy, q[i, 1] + n[i, 1] * k])
-        for i in range(len(q) - 1):
-            if not (ok[i] and ok[i + 1]):
-                continue
-            M.quad(P3(i, w), P3(i, -w), P3(i + 1, -w), P3(i + 1, w), mt, 9, collision=bool(pont[i] and pont[i + 1]), inverse=True)
-            if pont[i] and pont[i + 1]:
-                for s in (-1, 1):                                # parapets, flancs et dessous du tablier
-                    a0, a1 = P3(i, s * (w + .15)), P3(i + 1, s * (w + .15))
-                    M.boite((a0 + a1) / 2 + (0, .45, 0), (.34, .9, np.linalg.norm(a1 - a0) + .05), pierre, np.stack([np.array([n[i, 0], 0, n[i, 1]]), [0, 1, 0], norme3(a1 - a0)], 1), 9)
-                    M.quad(P3(i, s * (w + .3), -1.1), P3(i + 1, s * (w + .3), -1.1), P3(i + 1, s * (w + .3)), P3(i, s * (w + .3)), pierre, 9, inverse=s < 0)
-                M.quad(P3(i, -w - .3, -1.1), P3(i, w + .3, -1.1), P3(i + 1, w + .3, -1.1), P3(i + 1, -w - .3, -1.1), pierre, 9, inverse=True)
-                if sur[i] and i % 3 == 0:                        # piles
-                    c = P3(i, 0)
-                    bas = float(sols(H, [q[i]])[0]) - .5
-                    M.boite((c[0], (c[1] - 1.1 + bas) / 2, c[2]), (2 * w + .4, c[1] - 1.1 - bas, 1.5), pierre, math.atan2(n[i, 0], n[i, 1]) + math.pi / 2, 4)
+        gros = v["c"] in ("motorway", "primary", "secondary", "tertiary")
+        for q in morceaux(v["p"]):
+            long[v["c"]] = long.get(v["c"], 0) + 4 * (len(q) - 1)
+            g = np.gradient(q, axis=0); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9
+            n = np.stack([-g[:, 1], g[:, 0]], 1)
+            y = np.maximum.reduce([sols(H, q + n * k * w) for k in (-1, -.5, 0, .5, 1)]) + (.05 if terre else RANG.get(v["c"], .08))
+            sur = large[((q[:, 1] - Z0) / PAS).astype(int).clip(0, NZ - 1), ((q[:, 0] + DEMI) / PAS).astype(int).clip(0, N - 1)]
+            pont = np.zeros(len(q), bool)
+            i = 0
+            while i < len(q):                                    # tablier tendu d'une rive à l'autre
+                if sur[i]:
+                    j = i
+                    while j < len(q) and sur[j]:
+                        j += 1
+                    a, b = max(0, i - 2), min(len(q) - 1, j + 1)
+                    haut = max(y[a], y[b], float(sols(niveau, q[i:j]).max()) + 2.4)
+                    k = np.arange(a, b + 1)
+                    bosse = np.sin(np.linspace(0, math.pi, len(k))) * .5
+                    y[k] = np.maximum(y[k], np.linspace(max(y[a], haut - .4), max(y[b], haut - .4), len(k)) + bosse)
+                    pont[a:b + 1] = True
+                    ponts += 1
+                    i = j
+                else:
+                    i += 1
+            centre = math.hypot(q[0, 0] - 200, q[0, 1] + 6400) < 170
+            mt = chemin if terre else pav if v["c"] in ("living_street",) or (v["c"] in ("residential", "service") and centre) else asph if gros else vieux
+            P3 = lambda i, k, dy=0.0: np.array([q[i, 0] + n[i, 0] * k, y[i] + dy, q[i, 1] + n[i, 1] * k])
+            trait = lambda i, u, l, f=1.0: M.quad(P3(i, u + l, .014), P3(i, u - l, .014), P3(i, u - l, .014) * (1 - f) + P3(i + 1, u - l, .014) * f, P3(i, u + l, .014) * (1 - f) + P3(i + 1, u + l, .014) * f, blanc, 9, inverse=True)
+            for i in range(len(q) - 1):
+                p_ = bool(pont[i] and pont[i + 1])
+                M.quad(P3(i, w), P3(i, -w), P3(i + 1, -w), P3(i + 1, w), mt, 9, collision=p_, inverse=True)
+                if not terre and not p_ and mt is not pav and v["c"] not in ("service", "unknown"):   # bas-côtés de grave
+                    for s_ in (-1, 1):
+                        a_, b_ = sorted((s_ * w, s_ * (w + .9)))
+                        M.quad(P3(i, b_, -.03), P3(i, a_, -.03), P3(i + 1, a_, -.03), P3(i + 1, b_, -.03), bas_cote, 9, inverse=True)
+                if gros and v["c"] != "motorway" and i % 3 != 2:                 # axe discontinu
+                    trait(i, 0, .06)
+                if v["c"] in ("motorway", "secondary", "primary"):               # rives continues
+                    trait(i, w - .25, .06); trait(i, -w + .25, .06)
+                if v["c"] == "motorway" and i % 3 == 0:                          # deux files
+                    trait(i, 0, .07)
+                if p_:
+                    for s in (-1, 1):                                # parapets, flancs et dessous du tablier
+                        a0, a1 = P3(i, s * (w + .15)), P3(i + 1, s * (w + .15))
+                        M.boite((a0 + a1) / 2 + (0, .45, 0), (.34, .9, np.linalg.norm(a1 - a0) + .05), pierre, np.stack([np.array([n[i, 0], 0, n[i, 1]]), [0, 1, 0], norme3(a1 - a0)], 1), 9)
+                        M.quad(P3(i, s * (w + .3), -1.1), P3(i + 1, s * (w + .3), -1.1), P3(i + 1, s * (w + .3)), P3(i, s * (w + .3)), pierre, 9, inverse=s < 0)
+                    M.quad(P3(i, -w - .3, -1.1), P3(i, w + .3, -1.1), P3(i + 1, w + .3, -1.1), P3(i + 1, -w - .3, -1.1), pierre, 9, inverse=True)
+                    if sur[i] and i % 3 == 0:                        # piles
+                        c = P3(i, 0)
+                        bas = float(sols(H, [q[i]])[0]) - .5
+                        M.boite((c[0], (c[1] - 1.1 + bas) / 2, c[2]), (2 * w + .4, c[1] - 1.1 - bas, 1.5), pierre, math.atan2(n[i, 0], n[i, 1]) + math.pi / 2, 4)
     outils.cuis(M, "cz_voies", .1, (384.0, 4000.0, 384.0), fins=False)
+    print("voies de Corrèze, km :", {k: round(x / 1000, 1) for k, x in long.items()})
     return ponts
 
 

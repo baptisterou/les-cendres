@@ -31,6 +31,7 @@ Le monde va donc de x = ±3072 et de z = -7488 (nord) à z = 3072 ; la mairie es
 
 - `tools/monde/correze_donnees.py` va chercher les données et les range dans `tools/monde/correze/` (versionné, à ne relancer que pour les rafraîchir) :
   emprises des bâtiments, voies, eaux et bois d'Overture Maps (issus d'OpenStreetMap, © les contributeurs d'OpenStreetMap, licence ODbL), relief des « Terrain Tiles » de Mapzen hébergées par AWS.
+- Routes : `plan.py` (`LIENS`) trace les sept routes de la baie qui rejoignent, au raccord, les vraies routes de Corrèze ; `monde.py` pose une chaussée dans chaque rue des faubourgs (`RUES`) et un boulevard sur chaque limite entre deux quartiers. Les chaussées (`voies`, `cz_voies`) ne projettent pas d'ombre : avancées vers l'œil, elles s'en feraient à elles-mêmes.
 - `tools/monde/correze.py` : relief, rivière creusée et son plan d'eau (`riviere.bin`), chaussées et ponts (`cz_voies`), bois et bocage, recharges (`correze.json`), puis collage au nord de la baie.
 - `tools/monde/correze_bati.py` : chaque bâtiment sur sa vraie emprise, creux, percé de portes et de fenêtres, avec planchers, escalier, cloison, mobilier et toit à croupes. Un module par carré de 128 m.
 

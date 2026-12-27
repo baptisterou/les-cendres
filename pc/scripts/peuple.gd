@@ -116,7 +116,7 @@ func _objets(nom: String, l: Array) -> void:
 					6: fin = 80.0
 				if fin > 0.0:
 					rs.instance_geometry_set_visibility_range(i, 0, fin, 0, fin * 0.06, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
-				if g in [2, 4, 5, 6, 8]:
+				if g in [2, 4, 5, 6, 8] or nom == "voies" or nom == "cz_voies":   # les chaussées avancées vers l'œil se feraient de l'ombre
 					rs.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
 				_inst.append(i)
 				genres[int(g)].append(i)

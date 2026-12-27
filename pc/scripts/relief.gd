@@ -100,7 +100,7 @@ func _ready() -> void:
 	mo.multimesh = _mo
 	mo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	var m2 := matiere.duplicate()
-	m2.set_shader_parameter("enfonce", 0.7)
+	m2.set_shader_parameter("enfonce", 0.4)
 	mo.material_override = m2
 	add_child(mo)
 
