@@ -39,7 +39,7 @@ vec4 matiere(vec2 uv, float id, float l, out vec2 n) {
 
 void fragment() {
 	vec4 mk = texture(g_masques, uv_monde(wp.xz));
-	if (mk.a < 0.5 && abs(wp.x) < DEMI && abs(wp.z) < DEMI) discard;
+	if (mk.a < 0.5 && abs(wp.x) < DEMI && wp.z < DEMI && wp.z > -DEMI - NORD) discard;
 	float d = length(VERTEX);
 	float l = smoothstep(20.0, 260.0, d);
 	vec3 n0 = normale_sol(wp.xz, clamp(log2(d / 700.0), 0.0, 4.0));

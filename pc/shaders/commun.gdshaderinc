@@ -12,14 +12,17 @@ global uniform sampler2D g_masques : filter_linear_mipmap, repeat_enable;
 
 const float DEMI = 3072.0;
 const float PAS = 3.0;
+const float NORD = 4416.0;                         // Corrèze prolonge la baie au nord
+const vec2 MILIEU = vec2(0.0, -2208.0);
+const vec2 MOITIE = vec2(3072.0, 5280.0);
 
 // le monde se prolonge en miroir au-delà de ses bords
 vec2 miroir(vec2 p) {
-	vec2 q = mod(p + DEMI, 4.0 * DEMI);
-	return min(q, 4.0 * DEMI - q) - DEMI;
+	vec2 q = mod(p - MILIEU + MOITIE, 4.0 * MOITIE);
+	return min(q, 4.0 * MOITIE - q) - MOITIE + MILIEU;
 }
 vec2 uv_monde(vec2 p) {
-	return clamp(((miroir(p) + DEMI) / PAS + 0.5) / 2048.0, vec2(0.00026), vec2(0.99974));
+	return clamp(((miroir(p) - MILIEU + MOITIE) / PAS + 0.5) / vec2(2048.0, 3520.0), vec2(0.00026, 0.00015), vec2(0.99974, 0.99985));
 }
 float relief(vec2 p) {
 	// vers l'ouest et le sud, la terre plonge et laisse la mer ouverte
@@ -27,8 +30,8 @@ float relief(vec2 p) {
 	return textureLod(g_hauteur, uv_monde(p), 0.0).r - max(0.0, large) * 0.45;
 }
 vec3 normale_sol(vec2 p, float lod) {
-	vec2 q = mod(p + DEMI, 4.0 * DEMI);
-	vec2 n = textureLod(g_normale, uv_monde(p), lod).rg * sign(2.0 * DEMI - q);
+	vec2 q = mod(p - MILIEU + MOITIE, 4.0 * MOITIE);
+	vec2 n = textureLod(g_normale, uv_monde(p), lod).rg * sign(2.0 * MOITIE - q);
 	return vec3(n.x, sqrt(max(0.05, 1.0 - dot(n, n))), n.y);
 }
 float ondes(vec2 uv, float t) {      // ronds de pluie dans les flaques

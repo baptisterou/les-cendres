@@ -200,6 +200,9 @@ func _prepare_balade(neuve: bool) -> void:
 		for k in ["peaux", "modeles"]:
 			for x in h[k]:
 				Etat.trouve(k, x)
+	for b in Baie.BORNES:                       # la carte a pu grandir depuis la dernière balade
+		if not Etat.d.bornes.has(b):
+			Etat.d.bornes.append(b)
 	if neuve:
 		Etat.d.relais = Baie.QUARTIERS.keys()
 		Etat.d.bornes = Baie.BORNES.keys()

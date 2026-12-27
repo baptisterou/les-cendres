@@ -54,6 +54,9 @@ const BORNES_FIXES := {
 }
 
 ## Les terrains de vol, dessinés par tools/monde/monde.py : nom, centre, rayon, jeu, points.
+## Corrèze, au nord : ses hameaux et ses bornes, relevés par tools/monde/correze.py.
+static var CORREZE: Dictionary = _correze()
+
 static var ZONES := _zones()
 static var BORNES := _bornes()
 static var peuple: Peuple
@@ -71,8 +74,17 @@ static func _zones() -> Dictionary:
 		o[k] = z
 	return o
 
+static func _correze() -> Dictionary:
+	if not FileAccess.file_exists("res://assets/monde/correze.json"):
+		return {"lieux": [], "bornes": []}
+	return JSON.parse_string(FileAccess.get_file_as_string("res://assets/monde/correze.json"))
+
 static func _bornes() -> Dictionary:
 	var o := BORNES_FIXES.duplicate()
+	var n := 0
+	for b in CORREZE.bornes:
+		o["cz_%d" % n] = {"nom": b[0], "p": Vector2(b[1], b[2]), "q": ""}
+		n += 1
 	for k in ZONES:
 		if ZONES[k].has("borne"):
 			o["z_" + k] = {"nom": ZONES[k].nom, "p": Vector2(ZONES[k].borne[0], ZONES[k].borne[1]), "q": ""}
@@ -117,6 +129,15 @@ static func quartier(p: Vector3) -> String:
 	return q
 
 static func nom_lieu(p: Vector3) -> String:
+	if p.z < -Relief.DEMI - 150.0:
+		var nom := "Corrèze"
+		var m := 420.0
+		for l in CORREZE.lieux:
+			var d := Vector2(p.x - l[1], p.z - l[2]).length()
+			if d < m:
+				m = d
+				nom = l[0]
+		return nom if nom == "Corrèze" or nom.begins_with("Corrèze") else nom + ", Corrèze"
 	var q := quartier(p)
 	if q != "":
 		return QUARTIERS[q].nom

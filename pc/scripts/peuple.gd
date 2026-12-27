@@ -47,6 +47,8 @@ func batit(par_image := false) -> void:
 		var q := t * Vector3(p[0], p[1], p[2])
 		o["pale"].append([q.x, q.y, q.z, e[3], 1, 1, 1, 1])
 	o["voies"] = [[0, 0, 0, 0, 1, 1, 1, 1]]
+	if ResourceLoader.exists(DOS + "cz_voies.res"):
+		o["cz_voies"] = [[0, 0, 0, 0, 1, 1, 1, 1]]
 	for g in ["sanatorium", "centrale", "mirage"]:
 		if ResourceLoader.exists(DOS + "grand_%s.res" % g):
 			var p: Vector3 = Lieux.GRANDS[g]
@@ -58,6 +60,8 @@ func batit(par_image := false) -> void:
 		if par_image:
 			avancee.emit(float(n) / o.size() * 0.7)
 			await get_tree().process_frame
+	_tissu(plan.get("tissu", {}))
+	_correze(plan.get("correze", {}))
 	_plante()
 	_herbe()
 	avancee.emit(1.0)
@@ -81,7 +85,7 @@ func _objets(nom: String, l: Array) -> void:
 	var mat := Matieres.bati(m)
 	if nom.begins_with("immeuble") or nom.begins_with("maison"):
 		mat.set_shader_parameter("enduit", 1.0)
-	if nom == "voies":
+	if nom == "voies" or nom == "cz_voies":
 		mat.set_shader_parameter("avance", 0.012)
 	if nom == "heliostat":
 		mat.set_shader_parameter("glace", 1.0)
@@ -132,6 +136,143 @@ func _objets(nom: String, l: Array) -> void:
 			_de_corps[c] = nom
 		if mobile:
 			mobiles[nom].append({"inst": suite, "corps": c, "base": t})
+
+## Corrèze : un module par carré de 128 m, murs vus de loin, intérieurs de près.
+func _correze(o: Dictionary) -> void:
+	var rs := RenderingServer
+	var ps := PhysicsServer3D
+	var monde := get_world_3d()
+	for e in o.get("modules", []):
+		var nom: String = e[0]
+		if not ResourceLoader.exists(DOS + nom + ".res"):
+			continue
+		var m: ModuleBaie = load(DOS + nom + ".res")
+		var mat := Matieres.bati(m)
+		var t := Transform3D(Basis(), Vector3(e[1], 0, e[2]))
+		for b in m.mailles.size():
+			for g in m.mailles[b]:
+				var i := rs.instance_create2(m.mailles[b][g].get_rid(), monde.scenario)
+				rs.instance_set_transform(i, t)
+				var ma: ShaderMaterial = mat if g <= 2 or g == 8 else (Matieres.feuilles if g <= 4 else Matieres.calques)
+				rs.instance_geometry_set_material_override(i, ma.get_rid())
+				var fin: float = [1500.0, 1500.0, 120.0, 380.0, 90.0, 380.0, 80.0, 0.0, 260.0][int(g)]
+				rs.instance_geometry_set_visibility_range(i, 0, fin, 0, fin * 0.06, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+				if g in [2, 4, 5, 6, 8]:
+					rs.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+				_inst.append(i)
+				genres[int(g)].append(i)
+			if m.formes[b] != null:
+				var c := ps.body_create()
+				ps.body_set_mode(c, PhysicsServer3D.BODY_MODE_STATIC)
+				ps.body_set_space(c, monde.space)
+				ps.body_set_collision_layer(c, 1)
+				ps.body_set_collision_mask(c, 0)
+				ps.body_add_shape(c, m.formes[b].get_rid())
+				ps.body_set_state(c, PhysicsServer3D.BODY_STATE_TRANSFORM, t)
+				_corps.append(c)
+				_de_corps[c] = nom
+		_garde.append(m)
+
+## Le tissu des faubourgs : des milliers de maisons posées par paquets de 160 m, avec une silhouette simple pour le lointain.
+const CASE_T := 160.0
+func _tissu(o: Dictionary) -> void:
+	var rs := RenderingServer
+	var ps := PhysicsServer3D
+	var sc := get_world_3d().scenario
+	var loin := {}
+	for nom in o:
+		var m := module(nom)
+		if not m:
+			continue
+		var mat := Matieres.bati(m)
+		var enduit: bool = nom.begins_with("immeuble") or nom.begins_with("maison")
+		if enduit:
+			mat.set_shader_parameter("enduit", 1.0)
+		var mi := Vector3(m.infos.min[0], m.infos.min[1], m.infos.min[2])
+		var ma := Vector3(m.infos.max[0], m.infos.max[1], m.infos.max[2])
+		var taille := (ma - mi).length()
+		var petit := taille < 14.0
+		var par := {}
+		for e in o[nom]:
+			var c := Vector2i(floori(e[0] / CASE_T), floori(e[2] / CASE_T))
+			if not par.has(c):
+				par[c] = []
+			par[c].append(e)
+		var sorte := 0.0 if enduit else 2.0 if nom.begins_with("barre") else 1.0
+		for c in par:
+			var l: Array = par[c]
+			var tab := PackedFloat32Array()
+			tab.resize(l.size() * 12)
+			var bas := 1e9
+			var haut := -1e9
+			for k in l.size():
+				var e: Array = l[k]
+				var t := Transform3D(Basis(Vector3.UP, e[3]), Vector3(e[0], e[1], e[2]))
+				var b := t.basis
+				var j := k * 12
+				tab[j] = b.x.x; tab[j + 1] = b.y.x; tab[j + 2] = b.z.x; tab[j + 3] = t.origin.x
+				tab[j + 4] = b.x.y; tab[j + 5] = b.y.y; tab[j + 6] = b.z.y; tab[j + 7] = t.origin.y
+				tab[j + 8] = b.x.z; tab[j + 9] = b.y.z; tab[j + 10] = b.z.z; tab[j + 11] = t.origin.z
+				bas = minf(bas, e[1]); haut = maxf(haut, e[1])
+				for f in m.formes:
+					if f == null:
+						continue
+					var co := ps.body_create()
+					ps.body_set_mode(co, PhysicsServer3D.BODY_MODE_STATIC)
+					ps.body_set_space(co, get_world_3d().space)
+					ps.body_set_collision_layer(co, 1)
+					ps.body_set_collision_mask(co, 0)
+					ps.body_add_shape(co, f.get_rid())
+					ps.body_set_state(co, PhysicsServer3D.BODY_STATE_TRANSFORM, t)
+					_corps.append(co)
+					_de_corps[co] = nom
+				if not petit:                      # silhouette : une boîte à sa taille, teinte comme lui
+					if not loin.has(c):
+						loin[c] = PackedFloat32Array()
+					var h := (ma.y - mi.y) * (0.80 if nom.begins_with("maison") or nom == "grange" else 0.96)
+					var q := t * Transform3D(Basis().scaled(Vector3(ma.x - mi.x, h, ma.z - mi.z)), Vector3((mi.x + ma.x) * 0.5, mi.y + h * 0.5, (mi.z + ma.z) * 0.5))
+					var qb := q.basis
+					loin[c].append_array(PackedFloat32Array([qb.x.x, qb.y.x, qb.z.x, q.origin.x, qb.x.y, qb.y.y, qb.z.y, q.origin.y, qb.x.z, qb.y.z, qb.z.z, q.origin.z, e[0], e[2], sorte, ma.x - mi.x]))
+			var boite := AABB(Vector3(c.x * CASE_T - taille, bas + mi.y - 2.0, c.y * CASE_T - taille), Vector3(CASE_T + taille * 2.0, haut - bas + ma.y - mi.y + 4.0, CASE_T + taille * 2.0))
+			for b in m.mailles.size():
+				for g in m.mailles[b]:
+					var mm := rs.multimesh_create()
+					rs.multimesh_allocate_data(mm, l.size(), RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
+					rs.multimesh_set_mesh(mm, m.mailles[b][g].get_rid())
+					rs.multimesh_set_buffer(mm, tab)
+					rs.multimesh_set_custom_aabb(mm, boite)
+					var i := rs.instance_create2(mm, sc)
+					var mt: ShaderMaterial = mat if g <= 2 or g == 8 else (Matieres.feuilles if g <= 4 else Matieres.calques)
+					rs.instance_geometry_set_material_override(i, mt.get_rid())
+					var fin := 520.0 if not petit else 300.0
+					if g in [2, 4, 6]:
+						fin = 200.0
+					elif g == 8:
+						fin = 280.0
+					rs.instance_geometry_set_visibility_range(i, 0, fin, 0, 30.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+					if g in [2, 4, 5, 6, 8]:
+						rs.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+					_inst.append(i)
+					_garde.append(mm)
+					genres[int(g)].append(i)
+	var cube := BoxMesh.new()
+	_garde.append(cube)
+	var ml := ShaderMaterial.new()
+	ml.shader = load("res://shaders/lointain.gdshader")
+	_garde.append(ml)
+	for c in loin:
+		var tab: PackedFloat32Array = loin[c]
+		var mm := rs.multimesh_create()
+		rs.multimesh_allocate_data(mm, tab.size() / 16, RenderingServer.MULTIMESH_TRANSFORM_3D, false, true)
+		rs.multimesh_set_mesh(mm, cube.get_rid())
+		rs.multimesh_set_buffer(mm, tab)
+		rs.multimesh_set_custom_aabb(mm, AABB(Vector3(c.x * CASE_T - 40, -10, c.y * CASE_T - 40), Vector3(CASE_T + 80, 700, CASE_T + 80)))
+		var i := rs.instance_create2(mm, sc)
+		rs.instance_geometry_set_material_override(i, ml.get_rid())
+		rs.instance_geometry_set_visibility_range(i, 500.0, 5200.0, 30.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+		rs.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		_inst.append(i)
+		_garde.append(mm)
 
 func bouge(o: Dictionary, t: Transform3D) -> void:
 	for i in o.inst:

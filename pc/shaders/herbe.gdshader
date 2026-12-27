@@ -29,7 +29,7 @@ void vertex() {
 	ok *= mix(1.0, step(r3, 0.30), smoothstep(0.35, 0.6, mk.r)) * mix(1.0, step(r3, 0.42), smoothstep(0.2, 0.6, mk.b));
 	ok *= smoothstep(520.0, 380.0, y);
 	float t = haut * (0.45 + 0.75 * b2.b + 0.35 * r3) * ok * smoothstep(rayon, rayon * 0.72, d) * smoothstep(creux, creux + 9.0, d + 0.01);
-	if (t < 0.12 || abs(c.x) > DEMI || abs(c.y) > DEMI) t = 0.0;
+	if (t < 0.12 || abs(c.x) > DEMI || c.y > DEMI || c.y < -DEMI - NORD) t = 0.0;
 	float a = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 	vec3 v = VERTEX;

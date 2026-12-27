@@ -18,17 +18,30 @@ Rien ne vient d'une banque d'images ou de sons : tout est calculé par `tools/`.
 
 1. `python3 tools/monde/batir.py [noms] [--vite]` bâtit les modules et cuit leur lumière dans `/tmp/pc/mod`, puis l'assembleur Godot les range dans `assets/modules`.
 2. `python3 tools/monde/monde.py` sculpte le relief, pose les objets, sème les petits lieux et écrit `plan.json`, `zones.json`, `semis.json`, `hauteur.bin`, `arbres.bin`, la carte et les routes.
-3. `godot --headless --import`.
+3. `python3 tools/monde/correze.py` prolonge la baie au nord avec Corrèze (voir plus bas), puis `python3 tools/monde/correze_bati.py [--vite]` bâtit ses maisons, et l'assembleur range les modules `cz_*`. Relancer `correze.py` après `correze_bati.py` : il inscrit les modules dans `plan.json`.
+4. `godot --headless --import`.
 
 `monde.py` garantit qu'il ne reste pas de vide : `petits_lieux()` ajoute un lieu tant qu'un point de terre plat est à plus de 205 m de tout.
 Les objets désignés par l'histoire le sont par leur rang : les terrains ajoutés sont rangés après eux.
+
+## Corrèze
+
+Au nord de la baie, le vrai bourg de Corrèze (19800) à taille réelle, du Neupont à la côte du Bech : 6,1 km sur 4,4 km.
+Le monde va donc de x = ±3072 et de z = -7488 (nord) à z = 3072 ; la mairie est en (200, -6400), l'altitude réelle est abaissée de 200 m.
+
+- `tools/monde/correze_donnees.py` va chercher les données et les range dans `tools/monde/correze/` (versionné, à ne relancer que pour les rafraîchir) :
+  emprises des bâtiments, voies, eaux et bois d'Overture Maps (issus d'OpenStreetMap, © les contributeurs d'OpenStreetMap, licence ODbL), relief des « Terrain Tiles » de Mapzen hébergées par AWS.
+- `tools/monde/correze.py` : relief, rivière creusée et son plan d'eau (`riviere.bin`), chaussées et ponts (`cz_voies`), bois et bocage, recharges (`correze.json`), puis collage au nord de la baie.
+- `tools/monde/correze_bati.py` : chaque bâtiment sur sa vraie emprise, creux, percé de portes et de fenêtres, avec planchers, escalier, cloison, mobilier et toit à croupes. Un module par carré de 128 m.
+
+Les façades ne copient pas les vraies maisons : seules l'emprise, la hauteur quand elle est connue et la place dans le bourg sont réelles.
 
 ## Vérifier
 
 Arguments après `--` :
 
 - `essai=robot de=0 a=27` : un pilote joue l'histoire.
-- `essai=epreuve quoi=vol|batterie|argos|menus|terrains|arene:rang|courses:de:a|jouer:terrain:terrain…`
+- `essai=epreuve quoi=vol|batterie|argos|menus|terrains|correze|arene:rang|courses:de:a|jouer:terrain:terrain…`
 - `essai=tour vues=titre,z:chateau:18:40:110:26 sortie=/tmp/v/a` : photographies (sans carte graphique : pilote Vulkan lavapipe).
 
 ## Assembler

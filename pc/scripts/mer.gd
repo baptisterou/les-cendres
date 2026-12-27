@@ -41,6 +41,18 @@ func _ready() -> void:
 	l.position = Vector3(2345, LAC, -2330)
 	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(l)
+	# la Corrèze et ses étangs
+	if FileAccess.file_exists("res://assets/monde/riviere.bin"):
+		var r := []
+		r.resize(Mesh.ARRAY_MAX)
+		r[Mesh.ARRAY_VERTEX] = FileAccess.get_file_as_bytes("res://assets/monde/riviere.bin").to_vector3_array()
+		var pr := ArrayMesh.new()
+		pr.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
+		var riv := MeshInstance3D.new()
+		riv.mesh = pr
+		riv.material_override = mat_lac
+		riv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(riv)
 
 ## Disque dont les mailles grandissent avec la distance.
 func _maille() -> ArrayMesh:

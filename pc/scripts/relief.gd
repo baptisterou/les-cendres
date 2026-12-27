@@ -5,6 +5,8 @@ extends Node3D
 const N := 2048
 const PAS := 3.0
 const DEMI := 3072.0
+const NORD := 4416.0             # Corrèze, au nord de la baie
+const NZ := 3520                  # lignes du terrain, du nord au sud
 const CARREAU := 32               # mailles par côté
 const FIN := 1.5                  # maille la plus fine, en mètres
 const NIVEAUX := 10
@@ -29,11 +31,11 @@ static func charge() -> void:
 	masques = (load("res://assets/monde/masques.png") as Texture2D).get_image()
 	if masques.is_compressed():
 		masques.decompress()
-	var im := Image.create_from_data(N, N, false, Image.FORMAT_RF, h.to_byte_array())
+	var im := Image.create_from_data(N, NZ, false, Image.FORMAT_RF, h.to_byte_array())
 	var gs := RenderingServer
 	_garde.append(ImageTexture.create_from_image(im))
 	gs.global_shader_parameter_set("g_hauteur", _garde[0])
-	var no := Image.create_from_data(N, N, false, Image.FORMAT_RGH, FileAccess.get_file_as_bytes("res://assets/monde/normale.bin"))
+	var no := Image.create_from_data(N, NZ, false, Image.FORMAT_RGH, FileAccess.get_file_as_bytes("res://assets/monde/normale.bin"))
 	no.generate_mipmaps()
 	_garde.append(ImageTexture.create_from_image(no))
 	gs.global_shader_parameter_set("g_normale", _garde[1])
@@ -44,7 +46,7 @@ static var _garde: Array[Texture2D] = []
 
 static func hauteur(x: float, z: float) -> float:
 	var u := clampf((x + DEMI) / PAS, 0.0, N - 1.001)
-	var v := clampf((z + DEMI) / PAS, 0.0, N - 1.001)
+	var v := clampf((z + DEMI + NORD) / PAS, 0.0, NZ - 1.001)
 	var i := int(u)
 	var j := int(v)
 	u -= i
@@ -54,7 +56,7 @@ static func hauteur(x: float, z: float) -> float:
 
 ## Forêt (r), route (g), ville (b), présence du terrain (a).
 static func masque(x: float, z: float) -> Color:
-	return masques.get_pixel(clampi(int((x + DEMI) / PAS), 0, N - 1), clampi(int((z + DEMI) / PAS), 0, N - 1))
+	return masques.get_pixel(clampi(int((x + DEMI) / PAS), 0, N - 1), clampi(int((z + DEMI + NORD) / PAS), 0, NZ - 1))
 
 func _ready() -> void:
 	charge()
@@ -147,7 +149,7 @@ func _coupe(c: Vector2, niv: int) -> void:
 ## Collisions : les tuiles à moins de `r` mètres existent, les autres non. Une seule nouvelle tuile par appel.
 func touche(p: Vector3, r := 260.0, tout := false) -> void:
 	var g := TUILE * PAS
-	var c := Vector2i(((Vector2(p.x, p.z) + Vector2.ONE * DEMI) / g).floor())
+	var c := Vector2i(((Vector2(p.x, p.z) + Vector2(DEMI, DEMI + NORD)) / g).floor())
 	var n := int(ceil(r / g))
 	for k in _tuiles.keys():
 		if absi(k.x - c.x) > n + 1 or absi(k.y - c.y) > n + 1:
@@ -156,7 +158,7 @@ func touche(p: Vector3, r := 260.0, tout := false) -> void:
 	for j in range(-n, n + 1):
 		for i in range(-n, n + 1):
 			var k := c + Vector2i(i, j)
-			if _tuiles.has(k) or k.x < 0 or k.y < 0 or k.x >= N / TUILE or k.y >= N / TUILE:
+			if _tuiles.has(k) or k.x < 0 or k.y < 0 or k.x >= N / TUILE or k.y >= NZ / TUILE:
 				continue
 			_tuiles[k] = _tuile(k)
 			if not tout:
@@ -170,7 +172,7 @@ func _tuile(k: Vector2i) -> StaticBody3D:
 	var d := PackedFloat32Array()
 	d.resize(t * t)
 	for j in t:
-		var z := mini(k.y * TUILE + j, N - 1)
+		var z := mini(k.y * TUILE + j, NZ - 1)
 		for i in t:
 			var x := mini(k.x * TUILE + i, N - 1)
 			d[j * t + i] = h[z * N + x] / PAS if masques.get_pixel(x, z).a > 0.5 else NAN
@@ -181,6 +183,6 @@ func _tuile(k: Vector2i) -> StaticBody3D:
 	c.shape = f
 	b.add_child(c)
 	c.scale = Vector3.ONE * PAS
-	b.position = Vector3((k.x + 0.5) * TUILE * PAS - DEMI, 0, (k.y + 0.5) * TUILE * PAS - DEMI)
+	b.position = Vector3((k.x + 0.5) * TUILE * PAS - DEMI, 0, (k.y + 0.5) * TUILE * PAS - DEMI - NORD)
 	add_child(b)
 	return b

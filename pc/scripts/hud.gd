@@ -44,7 +44,7 @@ func _ready() -> void:
 	_cm = ShaderMaterial.new()
 	var s := Shader.new()
 	s.code = "shader_type canvas_item; uniform sampler2D carte : filter_linear, source_color, repeat_disable; uniform vec2 c; uniform float cap; uniform float portee = 0.06;
-void fragment() { vec2 p = UV * 2.0 - 1.0; float r = length(p); float s = sin(cap), k = cos(cap); vec2 q = vec2(k * p.x + s * p.y, -s * p.x + k * p.y); vec2 u = c + q * portee; vec3 t = texture(carte, u).rgb; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) t = vec3(0.03, 0.05, 0.07); t *= mix(1.25, 0.55, r * r); COLOR = vec4(t, 0.86 * smoothstep(1.0, 0.98, r)); }"
+void fragment() { vec2 p = UV * 2.0 - 1.0; float r = length(p); float s = sin(cap), k = cos(cap); vec2 q = vec2(k * p.x + s * p.y, -s * p.x + k * p.y); vec2 u = c + q * portee * vec2(1.0, 0.581818); vec3 t = texture(carte, u).rgb; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) t = vec3(0.03, 0.05, 0.07); t *= mix(1.25, 0.55, r * r); COLOR = vec4(t, 0.86 * smoothstep(1.0, 0.98, r)); }"
 	_cm.shader = s
 	_cm.set_shader_parameter("carte", load("res://assets/monde/carte.png"))
 	_carte.material = _cm
@@ -146,7 +146,7 @@ func _process(dt: float) -> void:
 	var d := jeu.drone
 	var p := d.global_position
 	_carte.position = Vector2(46, s.y - 46 - R * 2)
-	_cm.set_shader_parameter("c", Vector2((p.x + 3072.0) / 6144.0, (p.z + 3072.0) / 6144.0))
+	_cm.set_shader_parameter("c", Vector2((p.x + 3072.0) / 6144.0, (p.z + 7488.0) / 10560.0))
 	_cm.set_shader_parameter("cap", d.cap)
 	_portee = lerpf(0.042, 0.075, clampf(d.velocity.length() / 35.0, 0, 1))
 	_cm.set_shader_parameter("portee", _portee)

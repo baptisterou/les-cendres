@@ -739,6 +739,142 @@ def petits_lieux(ecart=205.0, ecart_mer=470.0):
     return seme
 
 
+
+# ------------------------------------------------------------------ le tissu : tout ce qui est plat est bâti, seules les rues restent ouvertes
+import re
+BORNES_XZ = [(float(a), float(b)) for a, b in re.findall(r'"p": Vector2\((-?[\d.]+), (-?[\d.]+)\)', (RACINE / 'scripts/baie.gd').read_text())] + [(float(a), float(b)) for a, b in re.findall(r'"relais": Vector2\((-?[\d.]+), (-?[\d.]+)\)', (RACINE / 'scripts/baie.gd').read_text())]
+TISSU = {}                                                 # nom -> [x, y, z, cap] : posés par paquets, hors des rangs de l'histoire
+RUES = []                                                  # (x0, z0, x1, z1)
+RUE = None                                                 # masque des rues
+BATI = None                                                # masque des quartiers bâtis (jardins compris)
+GENRES_TISSU = {
+    "pavillons": dict(p=.30, bv=46, bu=118, ecart=(2.5, 6.5), mods=["maison0", "maison1", "maison2", "maison3", "maison4"], autos=.5),
+    "faubourg": dict(p=.26, bv=50, bu=104, ecart=(.6, 3.5), mods=["maison0", "maison3", "immeuble13", "immeuble14", "immeuble15", "immeuble05", "maison1", "immeuble13"], autos=.8),
+    "cite": dict(p=.12, bv=58, bu=132, ecart=(5, 12), mods=["immeuble00", "immeuble10", "immeuble11", "immeuble12", "barre1", "immeuble03", "immeuble08", "barre0", "immeuble06", "barre2"], autos=1.0),
+    "ateliers": dict(p=.20, bv=88, bu=150, ecart=(5, 11), mods=["entrepot1", "hangar", "halle", "entrepot0", "silo", "grange", "entrepot1", "citernes", "hangar"], autos=.5),
+    "fermes": dict(p=.12, bv=64, bu=140, ecart=(6, 13), mods=["grange", "maison2", "silo", "maison4", "grange", "halle", "chateau_eau"], autos=.3),
+}
+
+
+def aplanis(x, z, r, y):
+    i0, i1, j0, j1 = (int(np.clip((v + DEMI) / PAS, 0, N - 1)) for v in (x - r - 9, x + r + 12, z - r - 9, z + r + 12))
+    X, Z = np.meshgrid(-DEMI + np.arange(i0, i1) * PAS, -DEMI + np.arange(j0, j1) * PAS)
+    w = np.clip(1 - (np.hypot(X - x, Z - z) - r) / 8, 0, 1)
+    H[j0:j1, i0:i1] = H[j0:j1, i0:i1] * (1 - w) + y * w
+
+
+def tissu():
+    global RUE, BATI
+    from scipy.spatial import cKDTree
+    from scipy.ndimage import binary_dilation
+    g = np.random.default_rng(91)
+    gy, gx = np.gradient(H, PAS)
+    pente = gaussian_filter(np.hypot(gx, gy), 2.5)
+    im = Image.new("L", (N, N)); d = ImageDraw.Draw(im)
+    px = lambda q: [((x + DEMI) / PAS, (z + DEMI) / PAS) for x, z in q]
+    d.polygon(px([P.polaire(P.RAYONS[0] - 26, a) for a in np.linspace(-89, 1, 80)] + [P.polaire(P.RAYONS[-1] + 26, a) for a in np.linspace(1, -89, 80)]), fill=255)
+    for nom in P.PADS:
+        x, z, a, b = P.PADS[nom][:4]; d.rectangle(px([(x - a - 12, z - b - 12), (x + a + 12, z + b + 12)]), fill=255)
+    d.rectangle(px([(-2520, -1030), (-1380, -880)]), fill=255)                 # la piste
+    for e in emprises:
+        d.polygon(px(e.buffer(5).exterior.coords), fill=255)
+    for e in clairieres:
+        d.polygon(px(e.buffer(4).exterior.coords), fill=255)
+    for r in ROUTES.values():
+        d.line(px([(p[0], p[2]) for p in r["pts"]]), fill=255, width=int((r.get("larg", 8) + 22) / PAS))
+    for z_ in ZONES.values():                              # les lignes de jeu des terrains restent ouvertes
+        if len(z_["pts"]) > 1:
+            d.line(px([(p[0], p[2]) for p in z_["pts"]]), fill=255, width=14)
+        if "borne" in z_:
+            bx, bz = z_["borne"]; d.ellipse(px([(bx - 26, bz - 26), (bx + 26, bz + 26)]), fill=255)
+    for bx, bz in BORNES_XZ:
+        d.ellipse(px([(bx - 24, bz - 24), (bx + 24, bz + 24)]), fill=255)
+    pris = (np.asarray(im) > 0) | binary_dilation(MK[..., 1] > 40, iterations=3)
+    ok = (H > 3.2) & (pente < .21) & ~pris & (np.abs(np.arange(N) * PAS - DEMI)[None, :] < DEMI - 30) & (np.abs(np.arange(N) * PAS - DEMI)[:, None] < DEMI - 30)
+    bon = lambda x, z: ok[int((z + DEMI) / PAS), int((x + DEMI) / PAS)]
+    # les quartiers : un semis de centres, chacun son genre et son orientation
+    pas = 400.0
+    u = np.arange(-DEMI + pas / 2, DEMI, pas)
+    S = np.array([(x + g.uniform(-130, 130), z + g.uniform(-130, 130)) for x in u for z in u])
+    arbre = cKDTree(S)
+    noms = list(GENRES_TISSU); poids = np.array([GENRES_TISSU[n]["p"] for n in noms])
+    rue = Image.new("L", (N, N)); dr = ImageDraw.Draw(rue)
+    nb = 0
+    for k, (sx, sz) in enumerate(S):
+        if not (abs(sx) < DEMI and abs(sz) < DEMI) or sol(sx, sz) < -6:
+            continue
+        haut, bois = sol(sx, sz), MK[int((sz + DEMI) / PAS), int((sx + DEMI) / PAS), 0] / 255
+        w = poids * np.array([1.3 if haut > 140 else 1, 1, .2 if haut > 160 else 1.2, .4 if haut > 200 else 1.2, 1.6 if bois > .3 or haut > 200 else .8]); w /= w.sum()
+        T = GENRES_TISSU[noms[g.choice(len(noms), p=w)]]
+        th = g.uniform(0, math.pi)
+        U, V = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
+        ici = lambda x, z: bon(x, z) and arbre.query((x, z))[1] == k
+        R = 380
+        for kv in range(-int(R / T["bv"]), int(R / T["bv"]) + 1):            # les rues, puis leurs deux rangées
+            v0 = kv * T["bv"]
+            run = None
+            for uu in np.arange(-R, R + 6, 6.0):
+                p = np.array([sx, sz]) + U * uu + V * v0
+                if abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and ici(*p):
+                    run = run or [p]; fin = p
+                elif run:
+                    RUES.append((*run[0], *fin)); run = None
+            if run: RUES.append((*run[0], *fin))
+            for s in (1, -1):
+                a = math.pi - th if s > 0 else -th
+                uu = -R + g.uniform(0, 8)
+                while uu < R:
+                    n = T["mods"][g.integers(len(T["mods"]))]
+                    i = infos(n); (x0, _, z0), (x1, _, z1) = i["min"], i["max"]
+                    wd = x1 - x0
+                    uc = uu + wd / 2
+                    if abs(((uc + T["bu"] / 2) % T["bu"]) - T["bu"] / 2) < wd / 2 + 5.5:      # une rue de traverse
+                        uu += 6; continue
+                    vc = v0 + s * (5.6 + z1 + (0 if n.startswith(("maison", "immeuble")) else 2.5))
+                    if abs(vc - v0) + (-z0) > T["bv"] / 2 - 1.2:
+                        uu += 6; continue
+                    c = np.array([sx, sz]) + U * (uc - (x0 + x1) / 2 * (1 if s < 0 else -1)) + V * vc
+                    coins = [np.array([sx, sz]) + U * (uu + f * wd) + V * (v0 + s * (5.6 + h_)) for f in (0, .5, 1) for h_ in (0, (z1 - z0) / 2, z1 - z0)]
+                    if not all(abs(q[0]) < DEMI - 40 and abs(q[1]) < DEMI - 40 and ici(*q) for q in coins):
+                        uu += 6; continue
+                    e = emprise(n, c[0], c[1], a, .4)
+                    if any(e.intersects(o) for o in _proches(e)):
+                        uu += 6; continue
+                    _ajoute(e)
+                    y = float(np.median([sol(*q) for q in coins]))
+                    aplanis(c[0], c[1], max(wd, z1 - z0) * .56, y)
+                    TISSU.setdefault(n, []).append([round(float(v), 2) for v in (c[0], y + .12, c[1], a % (2 * math.pi))])
+                    nb += 1
+                    if g.random() < T["autos"] * .5:                                   # une auto devant la porte, ou dans la cour
+                        q = np.array([sx, sz]) + U * (uc + g.uniform(-wd / 3, wd / 3)) + V * (v0 + s * g.uniform(2.3, 3.2))
+                        if ici(*q):
+                            TISSU.setdefault(f"voiture{g.integers(8)}", []).append([round(float(v), 2) for v in (q[0], sol(*q) + .1, q[1], (th + math.pi / 2 + g.normal(0, .12) + math.pi * g.integers(2)) % (2 * math.pi))])
+                    uu += wd + g.uniform(*T["ecart"])
+        for ku in range(-int(R / T["bu"]), int(R / T["bu"]) + 2):            # rues de traverse
+            u0 = (ku - .5) * T["bu"]
+            run = None
+            for vv in np.arange(-R, R + 6, 6.0):
+                p = np.array([sx, sz]) + U * u0 + V * vv
+                if abs(p[0]) < DEMI - 40 and abs(p[1]) < DEMI - 40 and ici(*p):
+                    run = run or [p]; fin = p
+                elif run:
+                    RUES.append((*run[0], *fin)); run = None
+            if run: RUES.append((*run[0], *fin))
+    for x0, z0, x1, z1 in RUES:
+        dr.line(px([(x0, z0), (x1, z1)]), fill=255, width=3)
+        L = math.hypot(x1 - x0, z1 - z0)
+        if L > 30:                                          # réverbères
+            dx, dz = (x1 - x0) / L, (z1 - z0) / L
+            for t in np.arange(g.uniform(8, 30), L - 6, 42.0):
+                q = (x0 + dx * t - dz * 4.7, z0 + dz * t + dx * 4.7)
+                e = Polygon([(q[0] - 1, q[1] - 1), (q[0] + 1, q[1] - 1), (q[0] + 1, q[1] + 1), (q[0] - 1, q[1] + 1)])
+                if bon(*q) and not any(e.intersects(o) for o in _proches(e)):
+                    TISSU.setdefault("lampadaire" if g.random() < .7 else "poteau", []).append([round(float(v), 2) for v in (q[0], sol(*q), q[1], (math.atan2(-dz, -dx) + math.pi / 2) % (2 * math.pi))])
+    RUE = np.asarray(rue) > 0
+    BATI = binary_dilation(RUE, iterations=9) & ok
+    print("tissu", nb, "bâtiments,", len(RUES), "rues, %.1f km² bâtis" % (BATI.sum() * PAS * PAS / 1e6), {n: len(l) for n, l in TISSU.items()})
+
+
 RELAIS = [(-1180, 60), (150, 1010), (420, 380), (-330, -1130), (1520, 520), (-500, -1580), (1000, -400), (2080, -1840), (900, -2470), (-1750, -930), (1330, 1560), (2420, 1660), (300, 900), (-1330, -470)]
 
 
@@ -1051,7 +1187,7 @@ def forets():
     for g in clairieres:
         d.polygon([((x + DEMI) / PAS, (z + DEMI) / PAS) for x, z in g.exterior.coords], fill=255)
     occ = np.asarray(occ) > 0
-    libre = ~occ & (MK[..., 1] < 40) & (MK[..., 3] > 0) & (H > 3.2)
+    libre = ~occ & (MK[..., 1] < 40) & (MK[..., 3] > 0) & (H > 3.2) & ~RUE
     gy, gx = np.gradient(H, PAS)
     pente = np.hypot(gx, gy)
     g = gaussian_filter(al.standard_normal((N, N)).astype(np.float32), 14); g /= g.std()
@@ -1062,9 +1198,13 @@ def forets():
     X, Z = np.meshgrid(u, u)
     X = X + al.uniform(-2.3, 2.3, X.shape); Z = Z + al.uniform(-2.3, 2.3, Z.shape)
     ix = ((X + DEMI) / PAS).astype(int).clip(0, N - 1); iz = ((Z + DEMI) / PAS).astype(int).clip(0, N - 1)
-    dens = np.clip((F[iz, ix] - .30) * 1.5, 0, .85)
+    dens = np.clip((F[iz, ix] - .30) * 1.5, 0, .85); h_ = H[iz, ix]
     ville = MK[iz, ix, 2] / 255
     epars = .012 * (1 - champs[iz, ix]) * (ville < .3) * (pente[iz, ix] < .8) * (H[iz, ix] < 380)
+    jardin = BATI[iz, ix] & ~RUE[iz, ix]
+    epars = np.where(jardin, .075, epars)
+    raide = ~BATI[iz, ix] & (h_ > 3.2) & (h_ < 430) & (pente[iz, ix] < 1.1)   # tout ce qui n'est pas bâti est boisé
+    dens = np.where(jardin, 0, np.maximum(dens, np.where(raide, .62 - .25 * np.clip((h_ - 300) / 130, 0, 1), 0)))
     hasard = al.random(X.shape)
     foret = hasard < dens
     seul = ~foret & (hasard < dens + epars * 3)
@@ -1074,6 +1214,7 @@ def forets():
                    np.where(q2 > .5, np.where(r < .7, 4, np.where(r < .85, 2, 9)),
                             np.where(q > .3, np.where(r < .4, 5, np.where(r < .7, 3, 1)), np.where(r < .5, 2, np.where(r < .8, 3, np.where(r < .97, 9, 8))))))
     esp = np.where(seul & (r < .5), np.where(q > 0, 9, 11), esp)
+    esp = np.where(jardin, np.choose((r * 8).astype(int).clip(0, 7), [3, 6, 5, 9, 10, 11, 2, 6]), esp)
     e = al.uniform(.7, 1.25, X.shape)
     for x, z, k, s in zip(X[bois], Z[bois], esp[bois], e[bois]):
         out.append((x, z, k, s))
@@ -1142,6 +1283,8 @@ def carte():
         d.line(px([P.polaire(r, a) for a in np.linspace(P.ANGLES[0], P.ANGLES[-1], 60)]), fill=(92, 112, 118), width=3)
     for a in P.ANGLES:
         d.line(px([P.polaire(P.RAYONS[0], a), P.polaire(P.RAYONS[-1], a)]), fill=(92, 112, 118), width=3)
+    for x0, z0, x1, z1 in RUES:
+        d.line(px([(x0, z0), (x1, z1)]), fill=(74, 92, 98), width=2)
     for g in emprises:
         q = px(g.exterior.coords)
         if g.area > 40:
@@ -1167,6 +1310,7 @@ if __name__ == "__main__":
     al, al0 = np.random.default_rng(78), al
     SEMIS = petits_lieux()
     al = al0
+    tissu()
     for n, k in avant.items():                             # l'histoire désigne les objets par leur rang : les siens d'abord
         objets[n] = objets[n][k:] + objets[n][:k]
     terrasse()
@@ -1191,12 +1335,13 @@ if __name__ == "__main__":
     for nom in ("port", "gare", "chantier_naval", "forges"):
         x, z, a, b = P.PADS[nom][:4]
         dr.rectangle(px([(x - a, z - b), (x + a, z + b)]), fill=200)
-    MK[..., 2] = np.minimum(MK[..., 2], gaussian_filter(np.asarray(ville, np.float32), 1.2)).astype(np.uint8)
-    MK[..., 3] = np.where(MK[..., 3] < 128, 0, np.where((np.asarray(ras) > 0) | (MK[..., 1] > 90), 170, 255))
+    ville = np.maximum(np.asarray(ville), np.where(RUE, 215, np.where(BATI, 96, 0)).astype(np.uint8))
+    MK[..., 2] = np.maximum(np.minimum(MK[..., 2], gaussian_filter(np.asarray(ville, np.float32), 1.2)), gaussian_filter(np.where(RUE, 225., np.where(BATI, 70., 0.)), .8)).astype(np.uint8)
+    MK[..., 3] = np.where(MK[..., 3] < 128, 0, np.where((np.asarray(ras) > 0) | (MK[..., 1] > 90) | RUE, 170, 255))
     Image.fromarray(MK, "RGBA").save(A / "masques.png", compress_level=3)
     M = voies()
     outils.cuis(M, "voies", .1, (384.0, 4000.0, 384.0), fins=False)
-    d = {"objets": objets, "relais": RELAIS, "places": {f"{i},{j}": [float(v["c"][0]), sol(*v["c"]), float(v["c"][1]), v["cap"], v["g"] or ""] for (i, j), v in places.items()}}
+    d = {"objets": objets, "tissu": TISSU, "relais": RELAIS, "places": {f"{i},{j}": [float(v["c"][0]), sol(*v["c"]), float(v["c"][1]), v["cap"], v["g"] or ""] for (i, j), v in places.items()}}
     json.dump(d, open(A / "plan.json", "w"))
     json.dump([[g, round(x, 1), round(z, 1)] for g, x, z in SEMIS], open(A / "semis.json", "w"))
     json.dump(ZONES, open(A / "zones.json", "w"), ensure_ascii=False)

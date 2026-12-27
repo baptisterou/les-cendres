@@ -151,6 +151,7 @@ func _page_titre() -> void:
 	_bouton("Réglages", func() -> void: ouvre("reglages"), 38, v)
 	_bouton("Quitter", func() -> void: jeu.get_tree().quit(), 38, v)
 	_texte("Un jeu Shotz Games", Vector2(120, size.y - 74), 24, Style.GRIS, Style.demi)
+	_texte("Corrèze : données cartographiques © les contributeurs d'OpenStreetMap, via Overture Maps", Vector2(120, size.y - 40), 15, Color(Style.GRIS, 0.6), Style.fin)
 
 func _page_ecrase() -> void:
 	_entete("Nouvelle histoire", "La partie en cours sera remplacée.")
@@ -286,7 +287,7 @@ func _page_carte() -> void:
 	fond.add_child(im)
 	var z := 1.35
 	var d := p.drone.global_position
-	_carte_d = {"im": im, "fond": fond, "z": z, "c": Vector2(d.x + 3072, d.z + 3072) / 6144.0, "tire": false, "pts": []}
+	_carte_d = {"im": im, "fond": fond, "z": z, "c": Vector2((d.x + 3072) / 6144.0, (d.z + 7488) / 10560.0), "tire": false, "pts": []}
 	_texte("La baie", Vector2(80, 70), 60, Style.BLANC, Style.gras)
 	_texte("Elle revit à %d %%" % int(p.part() * 100.0), Vector2(82, 142), 28, Style.ORANGE, Style.fin)
 	var y := 210
@@ -347,7 +348,7 @@ func _repere(p: Vector3, c: Color, r: float, nom: String, f: Callable) -> void:
 	b.focus_entered.connect(func() -> void:
 		m2.call(true)
 		if jeu.commandes.manette:
-			_carte_d.c = Vector2(p.x + 3072, p.z + 3072) / 6144.0
+			_carte_d.c = Vector2((p.x + 3072) / 6144.0, (p.z + 7488) / 10560.0)
 			_place_carte())
 	b.focus_exited.connect(m2.bind(false))
 	if f.is_valid():
@@ -359,12 +360,13 @@ func _place_carte() -> void:
 	var f: Control = _carte_d.fond
 	var t := f.size.y * float(_carte_d.z)
 	var im: TextureRect = _carte_d.im
-	var bord := (f.size * 0.5 / t).min(Vector2(0.5, 0.5))
+	var tt := Vector2(t, t * 3520.0 / 2048.0)
+	var bord := (f.size * 0.5 / tt).min(Vector2(0.5, 0.5))
 	_carte_d.c = Vector2(_carte_d.c).clamp(bord, Vector2.ONE - bord)
-	im.size = Vector2.ONE * t
-	im.position = f.size * 0.5 - Vector2(_carte_d.c) * t
+	im.size = tt
+	im.position = f.size * 0.5 - Vector2(_carte_d.c) * tt
 	for x in _carte_d.pts:
-		x[0].position = im.position + Vector2(x[1].x + 3072, x[1].z + 3072) / 6144.0 * t - Vector2.ONE * 20
+		x[0].position = im.position + Vector2((x[1].x + 3072) / 6144.0, (x[1].z + 7488) / 10560.0) * tt - Vector2.ONE * 20
 
 func _input(e: InputEvent) -> void:
 	if page == "":
@@ -376,7 +378,7 @@ func _input(e: InputEvent) -> void:
 	if page == "carte" and not _carte_d.is_empty():
 		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var f: Control = _carte_d.fond
-			var u: Vector2 = (f.get_local_mouse_position() - f.size * 0.5) / (f.size.y * float(_carte_d.z))
+			var u: Vector2 = (f.get_local_mouse_position() - f.size * 0.5) / (f.size.y * float(_carte_d.z) * Vector2(1.0, 3520.0 / 2048.0))
 			var z2 := clampf(float(_carte_d.z) * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), 1.0, 7.0)
 			_carte_d.c = Vector2(_carte_d.c) + u - u * float(_carte_d.z) / z2
 			_carte_d.z = z2
@@ -384,7 +386,7 @@ func _input(e: InputEvent) -> void:
 		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			_carte_d.tire = e.pressed and e.position.x > 560
 		elif e is InputEventMouseMotion and _carte_d.tire:
-			_carte_d.c = Vector2(_carte_d.c) - e.relative / (_carte_d.fond.size.y * float(_carte_d.z))
+			_carte_d.c = Vector2(_carte_d.c) - e.relative / (_carte_d.fond.size.y * float(_carte_d.z) * Vector2(1.0, 3520.0 / 2048.0))
 			_place_carte()
 
 # ------------------------------------------------------------ carnet

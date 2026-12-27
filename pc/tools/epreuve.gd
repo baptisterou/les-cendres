@@ -358,3 +358,45 @@ func e_mur(_a) -> void:
 		var v := (tr.basis * Vector3(b[2][0], b[2][1], b[2][2])).normalized()
 		var h := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de + v * 120.0, 1))
 		print(b[0], "  de ", de.snapped(Vector3.ONE * 0.1), " à %.1f m " % de.distance_to(h.position), " normale ", h.normal.snapped(Vector3.ONE * 0.01), " origine module ", tr.origin.snapped(Vector3.ONE * 0.1), " corps ", PhysicsServer3D.body_get_state(h.rid, PhysicsServer3D.BODY_STATE_TRANSFORM), " forme ", PhysicsServer3D.body_get_shape_count(h.rid))
+## Corrèze : le sol porte, les murs arrêtent, on entre par les ouvertures, les bornes sont sur un sol libre.
+func e_correze(_a) -> void:
+	var esp := p.get_world_3d().direct_space_state
+	var cz: Dictionary = Baie.peuple.plan.get("correze", {})
+	print("modules ", cz.get("modules", []).size(), "  bâtiments ", cz.get("bati", []).size(), "  bornes ", Baie.CORREZE.bornes.size(), "  lieux ", Baie.CORREZE.lieux.size())
+	var faux := 0
+	var n := 0
+	for b in Baie.CORREZE.bornes:
+		d.place(Baie.sol(b[1], b[2], 6.0), 0.0)
+		p.monde.relief.touche(d.global_position, 40.0, true)
+		await tic(3)
+		var h := esp.intersect_ray(PhysicsRayQueryParameters3D.create(d.global_position, d.global_position + Vector3.DOWN * 60.0, 1))
+		var y := Relief.hauteur(b[1], b[2])
+		n += 1
+		if h.is_empty() or absf(h.position.y - y) > 1.2:
+			faux += 1
+			print("  borne ", b[0], " : sol attendu %.1f" % y, " touché ", h.get("position", "rien"))
+	print("bornes sur le sol : ", n - faux, " / ", n)
+	# chaque bâtiment : un rayon tombé du ciel doit toucher son toit, et un point à l'intérieur doit être libre
+	var toits := 0
+	var creux := 0
+	var vus := 0
+	var l: Array = cz.get("bati", [])
+	for k in range(0, l.size(), 9):
+		var e: Array = l[k]
+		var c := Vector2.ZERO
+		for q in e[5]: c += Vector2(q[0], q[1]) * 0.25
+		d.place(Vector3(c.x, float(e[4]) + 25.0, c.y), 0.0)
+		await tic(6)
+		vus += 1
+		var h := esp.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(c.x, float(e[4]) + 20.0, c.y), Vector3(c.x, float(e[3]) - 3.0, c.y), 1))
+		if not h.is_empty() and h.position.y > float(e[3]) + 1.5: toits += 1
+		var f := PhysicsShapeQueryParameters3D.new()
+		var s := SphereShape3D.new()
+		s.radius = 0.35
+		f.shape = s
+		f.collision_mask = 1
+		f.transform = Transform3D(Basis(), Vector3(c.x, float(e[3]) + 1.3, c.y))
+		if esp.intersect_shape(f, 1).is_empty(): creux += 1
+	print("bâtiments sondés ", vus, " : toit touché ", toits, ", intérieur libre au centre ", creux)
+	for q in [Vector3(200, 0, -6400), Vector3(1010, 0, -6975), Vector3(-180, 0, -3910), Vector3(0, 0, -3300)]:
+		print("  ", q, " -> ", Baie.nom_lieu(q))
