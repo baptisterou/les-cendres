@@ -200,7 +200,7 @@ static func etalonnage(n := 32) -> ImageTexture3D:
 				var l := c.dot(Vector3(0.2126, 0.7152, 0.0722))
 				# courbe en S, pied relevé
 				var s := Vector3(_s(c.x), _s(c.y), _s(c.z))
-				s = s * 0.965 + Vector3(0.018, 0.020, 0.024)
+				s = s * 0.955 + Vector3(0.030, 0.032, 0.036)
 				# teinte croisée
 				var ombre := 1.0 - smoothstep(0.0, 0.45, l)
 				var haut := smoothstep(0.5, 1.0, l)
@@ -219,4 +219,4 @@ static func etalonnage(n := 32) -> ImageTexture3D:
 	return t
 
 static func _s(x: float) -> float:
-	return lerpf(x, x * x * (3.0 - 2.0 * x), 0.38)
+	return lerpf(x, x * x * (3.0 - 2.0 * x), 0.16)

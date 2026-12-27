@@ -56,3 +56,11 @@ Arguments après `--` :
 ## Matières scannées
 
 `python3 tools/monde/scans.py` se lance après `matieres.py` : il remplace les 32 matières peintes par code par des relevés photo de Poly Haven (licence CC0), en gardant la couleur moyenne de chacune. Il lui faut le réseau vers api.polyhaven.com et dl.polyhaven.org. La liste des relevés est dans `assets/matieres/SOURCES.txt`.
+
+## Habitants et foyers
+
+`python3 tools/monde/habitants.py` (après `correze.py` et `biomes.py`) écrit `assets/monde/habitants.bin` et `foyers.bin` : où l'on croise quelqu'un, et où la société reconstruit (campements, chantiers, potagers, marchés). `scripts/habitants.gd` et `scripts/foyers.gd` ne font exister que les plus proches de la caméra ; un tiers est là dès le début, le reste revient avec l'avancée de l'histoire. Aucun habitant ni aucune machine ne pilote de drone : les machines d'Argos roulent (`scripts/machine.gd`), les guides des missions sont des lueurs.
+
+## Rendu de film
+
+Reflets planaires de la mer : `scripts/reflets.gd` (seconde caméra symétrique, demi-définition, baie seulement, qualité Belle ou Extrême) et `shaders/mer_plan.gdshader`. Étalonnage : table de couleurs 3D calculée dans `Ciel.etalonnage()`. Grain, vignette, aberration : `shaders/pellicule.gdshader`. Réglages « Rendu film » et « Reflets sur l'eau ».

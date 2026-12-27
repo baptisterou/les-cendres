@@ -78,6 +78,9 @@ func batit(s: Sons, c: Commandes, par_image := true) -> void:
 	scans = Scans.new()
 	add_child(scans)
 	scans.prepare()
+	foyers = Foyers.new()
+	add_child(foyers)
+	foyers.prepare()
 	habitants = Habitants.new()
 	add_child(habitants)
 	habitants.prepare(drone)
@@ -344,6 +347,7 @@ var oeil: Camera3D = null
 var scans: Scans
 var reflets: Reflets
 var habitants: Habitants
+var foyers: Foyers
 var proche: Borne                 # la borne la plus proche : son faisceau monte dans le ciel, la mini-carte la montre toujours
 var _proche_t := 0.0
 

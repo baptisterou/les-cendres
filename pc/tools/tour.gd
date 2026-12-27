@@ -192,3 +192,27 @@ func v_robot(a) -> void:  # robot:distance:angle : une machine d'Argos vue de pr
 	jeu.cinema.cam.look_at(c + Vector3(0, 0.5, 0))
 	jeu.hud.visible = false
 	await attends(8)
+
+func v_foyer(a) -> void:  # foyer:genre:distance:angle:hauteur : le premier foyer de ce genre
+	jeu.cinema.passe()
+	await entre(3)
+	jeu.partie.monde.ciel.heure = float(a[5]) if a.size() > 5 else 17.0
+	jeu.partie.monde.ciel.avance = false
+	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
+	jeu.partie.habitants.part = 1.0
+	jeu.partie.foyers.part = 1.0
+	var d: PackedFloat32Array = jeu.partie.foyers._d
+	var c := Vector3.ZERO
+	for i in d.size() / 6:
+		if int(d[i * 6 + 2]) == int(a[1]):
+			c = Vector3(d[i * 6], Relief.hauteur(d[i * 6], d[i * 6 + 1]), d[i * 6 + 1])
+			break
+	var an := deg_to_rad(float(a[3]))
+	jeu.partie.drone.global_position = c + Vector3(3, 6.0, 3)
+	jeu.partie.oeil = jeu.cinema.cam
+	jeu.cinema.cam.make_current()
+	jeu.cinema.cam.fov = 50
+	jeu.cinema.cam.global_position = c + Vector3(cos(an) * float(a[2]), float(a[4]), sin(an) * float(a[2]))
+	jeu.cinema.cam.look_at(c + Vector3(0, 0.8, 0))
+	jeu.hud.visible = false
+	await attends(10)

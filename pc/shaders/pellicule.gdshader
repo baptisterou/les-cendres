@@ -17,7 +17,7 @@ void fragment() {
 	vec3 col = vec3(texture(ecran, SCREEN_UV + dec).r, texture(ecran, SCREEN_UV).g, texture(ecran, SCREEN_UV - dec).b);
 	// halo léger autour des hautes lumières
 	float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-	col *= mix(1.0, smoothstep(0.95, 0.25, sqrt(r2) * 1.18), 0.55 * force);
+	col *= mix(1.0, smoothstep(1.05, 0.35, sqrt(r2) * 1.1), 0.32 * force);
 	float g = alea(FRAGCOORD.xy + fract(TIME * 7.13) * 911.0) - 0.5;
 	col += g * grain * force * (1.0 - lum * 0.6);
 	COLOR = vec4(col, 1.0);

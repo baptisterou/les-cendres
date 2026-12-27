@@ -90,8 +90,44 @@ def main():
             if sol(x, zz) < 1.5 or abs(sol(x + 3, zz) - sol(x - 3, zz)) > 2.2:
                 continue
             out.append([x, -1000, zz, al.choice([3, 3, 1]), al.uniform(0, math.tau), 0, al.random()])
+    for h in out:
+        if al.random() < .35:
+            h[6] = 0.0                                                            # un tiers des habitants ne sont jamais partis
+    # les foyers de la reconstruction : campements, chantiers, potagers, marchés, chacun avec ses gens
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    libre = np.asarray(Image.open(A / "masques.png"))[..., 3] > 250           # ni bâti, ni route, ni eau
+
+    def terrain_plat(x, z, r=40):
+        """Le point libre et plat le plus proche de (x, z), ou None."""
+        for k in range(60):
+            a, d = al.uniform(0, math.tau), al.uniform(0, r) * (k / 60) ** .5 + 6
+            qx, qz = x + math.cos(a) * d, z + math.sin(a) * d
+            i, j = int((qx + DEMI) / PAS), int((qz + DEMI + NORD) / PAS)
+            if not (3 < i < N - 3 and 3 < j < NZ - 3) or not libre[j - 2:j + 3, i - 2:i + 3].all():
+                continue
+            h = H[j - 2:j + 3, i - 2:i + 3]
+            if h.min() > 1.5 and h.max() - h.min() < 1.1:
+                return qx, qz
+        return None
+
+    foyers = []
+    centres = [(v[0], v[2], int(al.choice([0, 3, 3, 1]))) for v in list(P["places"].values())[::2]]
+    centres += [(l[1], l[2], int(al.choice([2, 1, 0]))) for l in json.load(open(A / "correze.json"))["lieux"]]
+    centres += [(z["c"][0], z["c"][1], int(al.choice([2, 0, 2]))) for k, z in Z.items() if k.startswith("pays") or k.startswith("hameau")]
+    for x, z, g in centres:
+        q = terrain_plat(x, z, 30 if g == 3 else 70)
+        if q is None:
+            continue
+        cap = al.uniform(0, math.tau)
+        seuil = 0.0 if al.random() < .4 else al.random()
+        foyers.append([q[0], q[1], g, cap, seuil, al.integers(1 << 20)])
+        for j in range(int(al.integers(2, 5))):                                  # ses gens, tournés vers le centre
+            a, d = al.uniform(0, math.tau), al.uniform(2.2, 5.5)
+            out.append([q[0] + math.cos(a) * d, -1000, q[1] + math.sin(a) * d, [2, 3, 3, 1][g] if al.random() < .6 else al.choice([1, 2, 3]), math.atan2(-math.cos(a), -math.sin(a)), 0, seuil])
+    np.array(foyers, np.float32).tofile(A / "foyers.bin")
+    print("foyers", len(foyers), {n: sum(1 for f in foyers if f[2] == i) for i, n in enumerate(["campements", "chantiers", "potagers", "marchés"])})
     o = np.array(out, np.float32)
-    o[:, 6] = np.where(al.random(len(o)) < .35, 0.0, o[:, 6])          # un tiers des habitants ne sont jamais partis
     o.tofile(A / "habitants.bin")
     print("habitants", len(o), ": Corrèze", nc, "routes de la baie", nr, "placettes et campagne", len(o) - nc - nr, "; marcheurs", int((o[:, 3] == 0).sum()))
 
