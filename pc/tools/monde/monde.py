@@ -1304,8 +1304,14 @@ def forets():
     epars = .012 * (1 - champs[iz, ix]) * (ville < .3) * (pente[iz, ix] < .8) * (H[iz, ix] < 380)
     jardin = BATI[iz, ix] & ~RUE[iz, ix]
     epars = np.where(jardin, .075, epars)
-    raide = ~BATI[iz, ix] & (h_ > 3.2) & (h_ < 430) & (pente[iz, ix] < 1.1)   # tout ce qui n'est pas bâti est boisé
-    dens = np.where(jardin, 0, np.maximum(dens, np.where(raide, .62 - .25 * np.clip((h_ - 300) / 130, 0, 1), 0)))
+    # hors des quartiers : des bois par taches et sur les pentes raides, ailleurs un bocage de prés clos de haies
+    bosquet = ((g2 > 1.15) | (pente > .85)) & ~BATI & (H > 3.2) & (H < 430) & (pente < 1.1)
+    gh = gaussian_filter(al.standard_normal((N, N)).astype(np.float32), 9); gh /= gh.std()
+    uu = (np.arange(N) * PAS)[None, :] + gh * 26; vv = (np.arange(N) * PAS)[:, None] + np.roll(gh, 300, 1) * 26
+    haie = (np.minimum(np.abs((uu / 170) % 1 - .5), np.abs((vv / 125) % 1 - .5)) < .028) & ~bosquet & ~BATI & (H > 3.2) & (pente < .55) & (MK[..., 2] < 60)
+    raide = bosquet[iz, ix]
+    dens = np.where(jardin, 0, np.where(raide, np.maximum(dens, .62 - .25 * np.clip((h_ - 300) / 130, 0, 1)), np.where(haie[iz, ix], .8, 0)))
+    MK[..., 0] = np.clip(gaussian_filter(bosquet.astype(np.float32), 1.5) * 215, 0, 255).astype(np.uint8)
     hasard = al.random(X.shape)
     foret = hasard < dens
     seul = ~foret & (hasard < dens + epars * 3)
@@ -1315,6 +1321,7 @@ def forets():
                    np.where(q2 > .5, np.where(r < .7, 4, np.where(r < .85, 2, 9)),
                             np.where(q > .3, np.where(r < .4, 5, np.where(r < .7, 3, 1)), np.where(r < .5, 2, np.where(r < .8, 3, np.where(r < .97, 9, 8))))))
     esp = np.where(seul & (r < .5), np.where(q > 0, 9, 11), esp)
+    esp = np.where(haie[iz, ix] & ~raide, np.choose((r * 6).astype(int).clip(0, 5), [3, 9, 10, 2, 11, 5]), esp)
     esp = np.where(jardin, np.choose((r * 8).astype(int).clip(0, 7), [3, 6, 5, 9, 10, 11, 2, 6]), esp)
     e = al.uniform(.7, 1.25, X.shape)
     for x, z, k, s in zip(X[bois], Z[bois], esp[bois], e[bois]):

@@ -183,7 +183,9 @@ def masques(H, eau, route, terre, bati):
     pres &= ~bois
     cours = distance_transform_edt(~(trame([c["p"] for c in D["cours"]], l=True, w=1) > 0)) * PAS
     # là où la carte ne dit rien : bois sur les pentes et le long des ruisseaux, prés ailleurs
-    F = np.where(bois, .86 + g * .06, np.where(pres, .0, np.clip((pente - .16) * 5 + g * .35 + (cours < 25) * .6, 0, .82)))
+    # les vrais bois, éclaircis par grandes clairières ; ailleurs des arbres seulement sur les pentes raides et au bord des ruisseaux
+    gg = gaussian_filter(al.standard_normal((NZ, N)).astype(np.float32), 34); gg /= gg.std()
+    F = np.where(bois & (gg > .45), .86 + g * .06, np.where(pres, .0, np.clip((pente - .62) * 5 + (cours < 10) * .6, 0, .82)))
     proche = distance_transform_edt(~(bati | (route > .3))) * PAS
     F = np.where(proche < 9, 0, F * np.clip((proche - 9) / 14, 0, 1) if True else F)
     F[eau] = 0
@@ -206,7 +208,7 @@ def arbres(H, F, MK, eau, route, terre, bati, pres):
     g2 = gaussian_filter(al.standard_normal((NZ, N)).astype(np.float32), 9); g2 /= g2.std()
     # bocage : des haies le long des limites de parcelles, tirées d'un pavage tremblé
     u = (np.arange(N) * PAS)[None, :] + g2 * 26; v = (np.arange(NZ) * PAS)[:, None] + np.roll(g2, 300, 1) * 26
-    haie = (np.minimum(np.abs((u / 150) % 1 - .5), np.abs((v / 115) % 1 - .5)) < .012) & (F < .3)
+    haie = (np.minimum(np.abs((u / 150) % 1 - .5), np.abs((v / 115) % 1 - .5)) < .03) & (F < .3)
     jardin = (distance_transform_edt(~bati) * PAS < 22) & ~bati
     dens = np.clip(F * .9, 0, .86)
     dens = np.where(haie, .8, dens)
@@ -447,6 +449,9 @@ if __name__ == "__main__":
     gd = ch[(T[:, 2] - Z0).astype(int).clip(0, NZ * 3 - 1), (T[:, 0] + DEMI).astype(int).clip(0, N * 3 - 1)] == 0
     print("arbres ôtés des chaussées de Corrèze :", int((~gd).sum()))
     T = T[gd]
+    bornes = recharges(H, eau, bati)                      # ni arbre ni haie sur une borne
+    for b in bornes:
+        T = T[np.hypot(T[:, 0] - b[1], T[:, 2] - b[2]) > 8.0]
     Tb = np.fromfile(baie("arbres.bin", 0), np.float32).reshape(-1, 6)
     Tb = Tb[Tb[:, 2] > -DEMI]
     np.concatenate([T, Tb]).tofile(A / "arbres.bin")
@@ -463,7 +468,6 @@ if __name__ == "__main__":
     np_ = voies(H, eau, niveau) if "--sans-voies" not in sys.argv else 0
     if "--sans-voies" not in sys.argv:
         murets(H, eau, route, terre)
-    bornes = recharges(H, eau, bati)
     json.dump(dict(lieux=[[l["nom"], l["p"][0], l["p"][1]] for l in D["lieux"]], bornes=bornes), open(A / "correze.json", "w"), ensure_ascii=False)
     print("recharges", len(bornes))
     print("rivière", nt, "triangles, ponts", np_)
