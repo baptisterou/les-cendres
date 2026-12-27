@@ -211,6 +211,7 @@ func _physics_process(dt: float) -> void:
 	quad.sol = pres.b
 	quad.plafond = pres.h
 	_vent()
+	quad.brasse = mode == ACRO
 	if mode == ACRO:
 		_vole_acro(dt)
 	else:
@@ -333,7 +334,7 @@ func _assiste(dt: float, veut: Vector3, k: float, b: Basis) -> void:
 func _vent() -> void:
 	_rafale = lerpf(_rafale, 1.0 if pres.h > 8.0 else 0.0, 0.01)
 	var t := _tick / 120.0
-	quad.air = Vector3(sin(t * 0.31) + 0.6 * sin(t * 1.13 + 2.0), 0.3 * sin(t * 0.7), cos(t * 0.23) + 0.5 * sin(t * 0.97)) * (0.9 + (ciel.etat[4] * 3.0 if ciel else 0.4)) * _rafale
+	quad.air = Vector3(sin(t * 0.31) + 0.6 * sin(t * 1.13 + 2.0), 0.3 * sin(t * 0.7), cos(t * 0.23) + 0.5 * sin(t * 0.97)) * (0.9 + (ciel.etat[4] * 3.0 if ciel else 0.4)) * _rafale * (1.0 if mode == ACRO else 0.3)
 
 ## Rayons en cône devant le drone : on glisse tout seul vers l'ouverture.
 func _aide(dir: Vector3, allure: float) -> Vector3:

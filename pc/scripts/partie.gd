@@ -39,6 +39,7 @@ var _objet := 0
 var _dernier_tireur: Object
 var _dernier_t := 0.0
 var _tic := 0
+var _sol_vu := Vector3(1e9, 0, 1e9)
 var _roue := 0.0
 var _phare: Array[SpotLight3D] = []
 var _eau: Array[Node3D] = []
@@ -584,6 +585,10 @@ func _physics_process(dt: float) -> void:
 	if not lancee:
 		return
 	_tic += 1
+	# le sol sous le drone devient solide, tuile par tuile ; d'un coup après un saut de place
+	var saut := drone.global_position.distance_squared_to(_sol_vu) > 90.0 * 90.0
+	monde.relief.touche(drone.global_position, 130.0, saut)
+	_sol_vu = drone.global_position
 	pilote.protege = maxf(0.0, pilote.protege - dt)
 	_dernier_t = maxf(0.0, _dernier_t - dt)
 	Etat.d.temps = float(Etat.d.temps) + dt

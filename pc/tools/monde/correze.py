@@ -35,6 +35,9 @@ def baie(nom, lignes):
     """La version de monde.py, gardée de côté pour pouvoir relancer ce script seul."""
     f, g = A / nom, TMP / ("baie_" + nom)
     frais = Image.open(f).size[1] == N if nom.endswith("png") else not json.load(open(f)).get("correze") if nom.endswith("json") else f.stat().st_size == N * lignes if lignes else False
+    if nom == "arbres.bin":                               # frais tant que ce n'est pas le fichier que nous avons écrit nous-mêmes
+        m = TMP / "cz_arbres.taille"
+        frais = not m.exists() or f.stat().st_size != int(m.read_text())
     if frais or not g.exists():
         shutil.copy2(f, g)
     return g
@@ -436,9 +439,18 @@ if __name__ == "__main__":
     H, Hb, eau, niveau, route, terre, bati = terrain()
     MK, F, pres = masques(H, eau, route, terre, bati)
     T = arbres(H, F, MK, eau, route, terre, bati, pres)
+    ch = Image.new("L", (N * 3, NZ * 3)); dc = ImageDraw.Draw(ch)          # aucun arbre sur une chaussée ni sur un chemin
+    for v in D["voies"]:
+        if v["c"] != "rail" and len(v["p"]) > 1:
+            dc.line([(x + DEMI, z - Z0) for x, z in v["p"]], fill=255, width=int(LARGEUR.get(v["c"], 4.0) + 2.5))
+    ch = np.asarray(ch)
+    gd = ch[(T[:, 2] - Z0).astype(int).clip(0, NZ * 3 - 1), (T[:, 0] + DEMI).astype(int).clip(0, N * 3 - 1)] == 0
+    print("arbres ôtés des chaussées de Corrèze :", int((~gd).sum()))
+    T = T[gd]
     Tb = np.fromfile(baie("arbres.bin", 0), np.float32).reshape(-1, 6)
     Tb = Tb[Tb[:, 2] > -DEMI]
     np.concatenate([T, Tb]).tofile(A / "arbres.bin")
+    (TMP / "cz_arbres.taille").write_text(str((A / "arbres.bin").stat().st_size))
     MKb = np.asarray(Image.open(baie("masques.png", 0)))
     Image.fromarray(np.concatenate([MK, MKb]), "RGBA").save(A / "masques.png", compress_level=3)
     HH = np.concatenate([H, Hb])

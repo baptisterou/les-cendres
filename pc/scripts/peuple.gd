@@ -28,6 +28,7 @@ var portee_arbres := 150.0
 var _mat_ecorce: ShaderMaterial
 var _mat_silh: ShaderMaterial
 var herbes: Array[MultiMeshInstance3D] = []
+var _forme_cime: RID
 var _troncs := {}                 # case -> RID corps
 var _forme_tronc: RID
 const ESPECES := ["sapin0", "sapin1", "chene0", "chene1", "pin", "bouleau", "platane", "palmier", "mort", "buisson0", "buisson1", "buisson2"]
@@ -342,7 +343,9 @@ func _plante() -> void:
 		silhouettes.append(ins)
 		_garde.append(mm)
 	_forme_tronc = PhysicsServer3D.capsule_shape_create()
-	PhysicsServer3D.shape_set_data(_forme_tronc, {"radius": 0.28, "height": 7.0})
+	PhysicsServer3D.shape_set_data(_forme_tronc, {"radius": 0.4, "height": 7.0})
+	_forme_cime = PhysicsServer3D.sphere_shape_create()
+	PhysicsServer3D.shape_set_data(_forme_cime, 1.0)
 
 func portee(r: float) -> void:
 	portee_arbres = r
@@ -401,9 +404,19 @@ func _bosquet(k: Vector2i) -> Array:
 			tab[j] = b.x.x; tab[j + 1] = b.y.x; tab[j + 2] = b.z.x; tab[j + 3] = _arbres[i]
 			tab[j + 4] = b.x.y; tab[j + 5] = b.y.y; tab[j + 6] = b.z.y; tab[j + 7] = _arbres[i + 1]
 			tab[j + 8] = b.x.z; tab[j + 9] = b.y.z; tab[j + 10] = b.z.z; tab[j + 11] = _arbres[i + 2]
-			if e < 9:
-				PhysicsServer3D.body_add_shape(corps, _forme_tronc, Transform3D(Basis(), Vector3(_arbres[i], _arbres[i + 1] + 3.0, _arbres[i + 2])))
 		var m := module("arbre_" + ESPECES[e])
+		# un tronc et une couronne solides, à la taille de l'arbre ; un buisson n'a que sa boule
+		var ht: float = m.infos.max[1]
+		var lg: float = (m.infos.max[0] - m.infos.min[0] + m.infos.max[2] - m.infos.min[2]) * 0.25
+		for q in l.size():
+			var i := l[q] * 6
+			var ech := _arbres[i + 5]
+			var pied := Vector3(_arbres[i], _arbres[i + 1], _arbres[i + 2])
+			if e < 9:
+				PhysicsServer3D.body_add_shape(corps, _forme_tronc, Transform3D(Basis().scaled(Vector3.ONE * ech * ht / 14.0), pied + Vector3.UP * ht * ech * 0.25))
+			if e != 8:
+				var r := lg * ech * (0.36 if e < 2 or e == 4 else 0.42 if e < 9 else 0.7)
+				PhysicsServer3D.body_add_shape(corps, _forme_cime, Transform3D(Basis().scaled(Vector3.ONE * r), pied + Vector3.UP * ech * (ht * (0.55 if e < 9 else 0.45))))
 		for g in m.mailles[0]:
 			var mm := rs.multimesh_create()
 			rs.multimesh_allocate_data(mm, l.size(), RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)

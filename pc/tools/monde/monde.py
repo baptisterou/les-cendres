@@ -1329,6 +1329,21 @@ def forets():
             continue
         out.append((x, z, ESPECES.index(nom), s))
     q = np.array(out, np.float32)
+    # aucun arbre sur une chaussée : on doit pouvoir suivre toutes les routes en vol
+    ch = Image.new("L", (N * 3, N * 3)); dc = ImageDraw.Draw(ch)
+    pm = lambda l: [(x + DEMI, z + DEMI) for x, z in l]
+    for i, r in enumerate(P.RAYONS):
+        dc.line(pm([P.polaire(r, a_) for a_ in np.linspace(P.ANGLES[0], P.ANGLES[-1], 400)]), fill=255, width=int(2 * larg_rayon(i) + 2))
+    for j, a_ in enumerate(P.ANGLES):
+        dc.line(pm([P.polaire(P.RAYONS[0], a_), P.polaire(P.RAYONS[-1], a_)]), fill=255, width=int(2 * larg_angle(j) + 2))
+    for r in ROUTES.values():
+        dc.line(pm([(p[0], p[2]) for p in r["pts"]]), fill=255, width=int(r["larg"] + 2))
+    for x0, z0, x1, z1, g_ in RUES:
+        dc.line(pm([(x0, z0), (x1, z1)]), fill=255, width=10 if g_ == 2 else 8)
+    ch = np.asarray(ch)
+    garde = ch[(q[:, 1] + DEMI).astype(int).clip(0, N * 3 - 1), (q[:, 0] + DEMI).astype(int).clip(0, N * 3 - 1)] == 0
+    print("arbres ôtés des chaussées :", int((~garde).sum()))
+    q = q[garde]
     y = sols(q[:, :2]) - .08
     t = np.stack([q[:, 0], y, q[:, 1], q[:, 2], al.uniform(0, 6.283, len(q)), q[:, 3]], 1).astype(np.float32)
     # rangés par carrés de 256 m

@@ -25,6 +25,7 @@ var avant_ := Quaternion.IDENTITY     # au pas précédent, pour l'affichage
 var om := Vector3.ZERO         # rad/s, repère du drone
 var moteurs := PackedFloat32Array([0.2, 0.2, 0.2, 0.2])   # poussée de chacun, 0..1
 var air := Vector3.ZERO        # vent
+var brasse := false            # manuel seulement : l'air déjà brassé secoue le drone en descente
 var sol := 9.0                 # m sous le drone
 var plafond := 9.0
 var surtension := 1.0          # turbo
@@ -100,7 +101,7 @@ func pas(dt: float, taux: Vector3, pousse: float, v: Vector3) -> Vector3:
 			var p := moteurs[i]
 			s += p
 			couple += Vector3(p * b.y * kt, p * b.z * kl, p * b.x * kr)
-		if remous > 0.0:
+		if remous > 0.0 and brasse:
 			_alea = _alea * 0.9 + randf_range(-1.0, 1.0)
 			couple += Vector3(_alea, 0, randf_range(-3.0, 3.0)) * remous * 26.0
 		# effet gyroscopique du corps (Euler), puis frottement de l'air
