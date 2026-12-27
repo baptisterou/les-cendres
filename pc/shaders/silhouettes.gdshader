@@ -16,7 +16,7 @@ void vertex() {
 	float haut = length(MODEL_MATRIX[1].xyz);
 	float larg = length(MODEL_MATRIX[0].xyz);
 	v = normalize(v + 1e-4);
-	v.y = clamp(v.y, -0.65, 0.65);
+	v.y = clamp(v.y, -0.65, 0.93);        // vues d'avion, les cimes se couchent vers l'œil et la forêt reste pleine
 	v = normalize(v);
 	vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), v));
 	vec3 y = cross(v, x);

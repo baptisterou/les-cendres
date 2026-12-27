@@ -53,8 +53,8 @@ void fragment() {
 	vec4 feuille = matiere(wp.xz * 0.47, 13.0, l, nf);
 	vec4 terre = matiere(wp.xz * 0.33, 16.0, l, ng);
 	// l'herbe de fin d'été : verte dans les creux, dorée sur les pentes
-	float sec = smoothstep(0.30, 0.80, va + wp.y * 0.0004 + pente * 0.5);
-	vec3 ch = herbe.rgb * mix(vec3(1.35, 1.38, 0.95), vec3(2.55, 1.95, 1.20), sec);
+	float sec = smoothstep(0.42, 0.90, va + wp.y * 0.0004 + pente * 0.5) * mix(0.35, 1.0, smoothstep(-3600.0, -2700.0, wp.z));   // Corrèze reste verte
+	vec3 ch = herbe.rgb * mix(vec3(1.22, 1.42, 0.90), vec3(2.05, 1.85, 1.08), sec);
 	ch = mix(ch, ch * vec3(0.80, 0.95, 0.85), mk.r * 0.6);
 	vec3 c = ch;
 	float h = herbe.a;
@@ -97,7 +97,8 @@ void fragment() {
 		c = mix(c, so.rgb * vec3(1.0, 0.96, 0.90), v); n = mix(n, ns, v); rug = mix(rug, 0.85, v);
 	}
 	// la forêt vue de loin fonce le sol
-	c *= mix(1.0, 0.55, smoothstep(150.0, 900.0, d) * smoothstep(0.35, 0.8, mk.r));
+	float cime = smoothstep(150.0, 900.0, d) * smoothstep(0.30, 0.7, mk.r);
+	c = mix(c, vec3(0.060, 0.105, 0.036) * (0.70 + 0.65 * b2.g) * mix(vec3(1.0), vec3(1.5, 1.25, 0.7), smoothstep(0.55, 0.9, b1.r)), cime * 0.9);
 	c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.80);
 	c *= 0.80 + 0.36 * b1.b;
 	float eau = g_mouille * smoothstep(0.1, 0.02, pente);
