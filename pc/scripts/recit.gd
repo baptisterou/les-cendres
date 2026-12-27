@@ -6,6 +6,7 @@ signal parle(qui: String, texte: String, duree: float)
 signal tait
 signal titre(sur: String, nom: String)          # carton de mission
 signal mission_finie(i: int)
+signal debut(i: int)                            # la mission commence par sa première étape : cinématique d'ouverture
 signal demande_choix
 signal ecran_titre
 signal fin(cle: String)
@@ -87,6 +88,8 @@ func commence(etape := 0) -> void:
 	titre.emit("%s  ·  %s" % [Histoire.ACTES[m.acte], Histoire.TITRES[m.acte]], m.nom)
 	jeu.sons.joue("echo", 0.5)
 	_ouvre(true)
+	if etape == 0:
+		debut.emit(n())
 	Etat.garde()
 
 func _efface() -> void:

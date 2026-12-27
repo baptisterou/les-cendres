@@ -76,6 +76,23 @@ func v_pos(a) -> void:       # pos:chapitre:x:h:z:cap:tangage:heure
 	d.fige = true
 	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
 	await attends(10)
+func v_cine(a) -> void:      # cine:chapitre:secondes[:fin] : la cinématique d'ouverture (ou de fin) de la mission, arrêtée à cet instant
+	Cinema.force = false
+	jeu.cinema.passe()
+	await entre(int(a[1]))
+	jeu.partie.monde.ciel.avance = false
+	Cinema.force = true
+	if a.size() > 3: jeu.cinema.cloture(int(a[1]))
+	else: jeu.cinema.ouverture(int(a[1]))
+	var t := 0.0
+	while t < float(a[2]) and jeu.cinema.en_cours:       # avance rapide, sans attendre l'image
+		jeu.cinema._process(0.1)
+		jeu.cinema.humain._process(0.1)
+		t += 0.1
+	jeu.cinema.set_process(false)
+	await attends(4)
+	jeu.cinema.set_process(true)
+	Cinema.force = false
 func v_ecran(a) -> void:
 	await entre(int(a[2]) if a.size() > 2 else 5, {"quartiers": Baie.QUARTIERS.keys(), "relais": ["combe", "pont", "stade"], "bornes": ["barriere", "carriere", "rive", "combe", "pont"], "eclats": 230})
 	jeu.ouvre_ecran(a[1])

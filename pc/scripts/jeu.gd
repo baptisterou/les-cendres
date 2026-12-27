@@ -19,6 +19,7 @@ var _cam: Camera3D
 var _tt := 0.0
 var _avant_arene := {}
 var _musique_t := 0.0
+var cinema: Cinema
 var robot: Node = null               # essais automatiques
 
 func _ready() -> void:
@@ -61,6 +62,11 @@ func _ready() -> void:
 	partie.recit.demande_choix.connect(func() -> void: ouvre_ecran("choix"))
 	partie.recit.ecran_titre.connect(_carton)
 	partie.recit.fin.connect(func(_c: String) -> void: _generique())
+	cinema = Cinema.new()
+	add_child(cinema)
+	cinema.prepare(self)
+	partie.recit.debut.connect(cinema.ouverture)
+	partie.recit.mission_finie.connect(cinema.cloture)
 	partie.arene.terminee.connect(func(g: bool, pl: int, cl: Array) -> void:
 		resultat = {"gagnee": g, "place": pl, "classement": cl}
 		if g and partie.arene.rang >= 2:

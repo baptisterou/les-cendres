@@ -69,7 +69,7 @@ func construis(cle: String) -> void:
 	sh.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 uniform vec3 coul : source_color; uniform float force = 1.0; global uniform float g_temps; varying float haut;
 void vertex() { vec3 o = MODEL_MATRIX[3].xyz; vec3 v = CAMERA_POSITION_WORLD - o; v.y = 0.0; float d = length(v); vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), v + vec3(1e-4, 0.0, 0.0)));
- float l = max(4.0, d * 0.022); haut = VERTEX.y; vec3 p = o + x * VERTEX.x * l + vec3(0.0, VERTEX.y * 650.0, 0.0); VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.0)).xyz; }
+ float l = max(1.4, d * 0.022); haut = VERTEX.y; vec3 p = o + x * VERTEX.x * l + vec3(0.0, VERTEX.y * 650.0, 0.0); VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.0)).xyz; }
 void fragment() { float r = abs(UV.x * 2.0 - 1.0); float h = exp(-r * r * 6.0) * 0.6 + exp(-r * r * 40.0) * 1.8; float monte = 0.75 + 0.25 * sin(haut * 40.0 - g_temps * 3.0);
  ALBEDO = coul * h * force * monte * smoothstep(1.0, 0.55, haut) * smoothstep(0.0, 0.004, haut); }"
 	var fm := ShaderMaterial.new()

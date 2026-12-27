@@ -331,6 +331,7 @@ func voyage(id: String) -> void:
 	_a_la_borne()
 	drone.invincible = 1.0
 
+var oeil: Camera3D = null
 var proche: Borne                 # la borne la plus proche : son faisceau monte dans le ciel, la mini-carte la montre toujours
 var _proche_t := 0.0
 
@@ -642,6 +643,7 @@ func rappelle() -> void:
 func _process(dt: float) -> void:
 	if not lancee:
 		return
-	monde.vois(drone.cam)
-	lueurs.vois(drone.cam.global_position, dt)
+	var o: Camera3D = oeil if oeil else drone.cam        # pendant une cinématique, le monde se charge autour de sa caméra
+	monde.vois(o)
+	lueurs.vois(o.global_position, dt)
 	_anime(dt)
