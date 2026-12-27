@@ -189,6 +189,26 @@ func _seme() -> void:
 				n += 1
 				if not Etat.d.vues.has(cle):
 					eclats[cle] = _degage(p, 0.5)
+	# les petits lieux : une ligne à suivre à chacun, jamais la même que chez le voisin
+	var semis: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/monde/semis.json"))
+	for i in semis.size():
+		var c := Vector2(semis[i][1], semis[i][2])
+		var o := Baie.v2(c)
+		var h: float = Baie.peuple.module(semis[i][0]).infos.max[1]
+		for j in 5:
+			var cle := "s%d_%d" % [i, j]
+			if Etat.d.vues.has(cle):
+				continue
+			var u := j / 4.0
+			var a := i * 2.4 + u * TAU * 0.8
+			var p := o
+			match i % 4:
+				0: p += Vector3(cos(a) * 9.0, 3.0 + u * h * 0.8, sin(a) * 9.0)                     # une vrille qui monte
+				1: p += Vector3(cos(i) * (u - 0.5) * 34.0, 3.5 + sin(u * PI) * (h + 1.0), sin(i) * (u - 0.5) * 34.0)     # par-dessus
+				2: p += Vector3(cos(i) * (u - 0.5) * 26.0, 2.6, sin(i) * (u - 0.5) * 26.0)          # au travers
+				3: p += Vector3(cos(i) * 5.0, h + 14.0 - u * (h + 10.0), sin(i) * 5.0)              # un piqué
+			p.y = maxf(p.y, maxf(Relief.hauteur(p.x, p.z), 0.0) + 2.0)
+			eclats[cle] = _degage(p, 0.5)
 	_mm = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

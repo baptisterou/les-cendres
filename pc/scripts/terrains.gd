@@ -186,8 +186,14 @@ func _physics_process(dt: float) -> void:
 						return
 			if reste >= 0.0:
 				reste -= dt
-				if reste < 0.0:
-					_rate()
+				if reste < 0.0:                         # trop lent : le fil recule de quelques lumières, il ne casse pas
+					_nb = maxi(0, _nb - 4)
+					reste = z.t * 3.0 if _nb > 0 else -1.0
+					for i in range(_nb, _boules.size()):
+						_pris.erase(i)
+					_montre()
+					jeu.sons.joue("perdu", 0.25, 1.4)
+					eteint.emit(ici)
 		"nuee":
 			for i in _boules.size():
 				if vif and not _pris.has(i):

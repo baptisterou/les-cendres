@@ -83,6 +83,8 @@ func _objets(nom: String, l: Array) -> void:
 		mat.set_shader_parameter("enduit", 1.0)
 	if nom == "voies":
 		mat.set_shader_parameter("avance", 0.012)
+	if nom == "heliostat":
+		mat.set_shader_parameter("glace", 1.0)
 	var grand: bool = taille > 14.0 and not nom.begins_with("voiture")
 	var mobile := nom in MOBILES
 	poses[nom] = []

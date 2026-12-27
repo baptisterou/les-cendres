@@ -115,3 +115,10 @@ func v_z(a) -> void:         # z:terrain:heure:direction:distance:hauteur
 	await _la(8, float(a[2]), Baie.v2(Baie.ZONES[a[1]].c), deg_to_rad(float(a[3])), float(a[4]), float(a[5]))
 	jeu.partie.drone.tangage = deg_to_rad(float(a[6]) if a.size() > 6 else 0.0)
 	await attends(5)
+func v_fil(a) -> void:       # fil:terrain:lumière:heure : dans la ligne, face à la suivante
+	var l: PackedVector3Array = Baie.ZONES[a[1]].pts
+	var i := int(a[2])
+	var v := l[i + 1] - l[i]
+	await _la(8, float(a[3]), l[i] - v.normalized() * 7.0, atan2(-v.x, -v.z), 0.0, 0.0)
+	jeu.partie.drone.tangage = atan2(v.y, Vector2(v.x, v.z).length())
+	await attends(5)

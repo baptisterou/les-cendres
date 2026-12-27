@@ -474,7 +474,7 @@ def gorges():
     f = f[jz, jx]
     pres = (f != 0) & (d * PAS < 90)
     g = gaussian_filter(al.standard_normal((N, N)).astype(np.float32), 4); g /= g.std()
-    h = f + np.maximum(0, d * PAS - 12 - g * 2.5) * 2.3
+    h = f + np.maximum(0, d * PAS - 14 - g * 3) * 1.55
     H[pres] = np.minimum(H[pres], h[pres])
     for k in range(18, len(q) - 12, 34):                   # arches en travers
         t = norme(q[k + 1] - q[k - 1])
@@ -515,7 +515,7 @@ def la(x, z, a, y, pts, e=1.0):
 def terrains():
     p = lambda n, x, z, a=0.0, **k: pose(n, x, z, a, force=True, **k)
     V = lambda k: f"voiture{k % 8}"
-    q, f = gorges(); m = q[len(q) // 2]; zone("gorges", "Les gorges de Lorn", *m, 730, "fil", "Suis la rivière à sec, sous les arches", [(q[k][0], f[k] + 9, q[k][1]) for k in range(8, len(q) - 6, 10)], 7, (q[-1][0] - m[0], q[-1][1] - m[1] + 40))
+    q, f = gorges(); m = q[len(q) // 2]; zone("gorges", "Les gorges de Lorn", *m, 730, "fil", "Suis la rivière à sec, sous les arches", [(q[k][0], f[k] + 9, q[k][1]) for k in range(8, len(q) - 6, 10)], 9, (q[-1][0] - m[0], q[-1][1] - m[1] + 40))
     # l'aqueduc, en travers de la vallée
     x, z, Y = 1672, -1150, 104.0
     p("aqueduc", x, z, 0, y=Y, libre=True); zone("aqueduc", "L'aqueduc", x, z, 230, "fil", "Couds les arches, une à une", la(x, z, 0, Y, [(-80 + 20 * k, -40 + 3 * math.sin(k), 0) for k in range(8)]), 6, (-190, 40))
@@ -1198,6 +1198,7 @@ if __name__ == "__main__":
     outils.cuis(M, "voies", .1, (384.0, 4000.0, 384.0), fins=False)
     d = {"objets": objets, "relais": RELAIS, "places": {f"{i},{j}": [float(v["c"][0]), sol(*v["c"]), float(v["c"][1]), v["cap"], v["g"] or ""] for (i, j), v in places.items()}}
     json.dump(d, open(A / "plan.json", "w"))
+    json.dump([[g, round(x, 1), round(z, 1)] for g, x, z in SEMIS], open(A / "semis.json", "w"))
     json.dump(ZONES, open(A / "zones.json", "w"), ensure_ascii=False)
     json.dump({r["nom"]: [[round(v, 1) for v in p] for p in r["pts"][::4]] for r in ROUTES.values()}, open(A / "routes.json", "w"))
     carte()

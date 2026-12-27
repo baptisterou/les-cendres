@@ -10,6 +10,7 @@ uniform float enduit = 0.0;    // 1 : chaque bâtiment tire sa couleur d'enduit 
 
 global uniform sampler2D g_courant : filter_linear, repeat_disable;
 global uniform float g_nuit;
+uniform float glace = 0.0;   // le métal devient glace, là où la rouille ne l'a pas mangé
 uniform float avance = 0.0;   // les chaussées passent devant le relief simplifié du lointain
 
 varying vec3 wp;
@@ -79,6 +80,13 @@ void fragment() {
 	}
 	vec2 rn = ra.rg * 2.0 - 1.0;
 	vec3 n = normalize(t * rn.x + b * rn.y + n0 * max(sqrt(max(0.0, 1.0 - dot(rn, rn))), 0.25));
+	if (glace > 0.0) {
+		float g = smoothstep(0.62, 0.50, g1.r * 0.6 + g2.r * 0.4) * (ia == 11 ? 1.0 : 0.0);
+		ca = mix(ca, vec3(0.78, 0.86, 0.92), g);
+		met = mix(met, 1.0, g);
+		rug = mix(rug, 0.05 + 0.10 * g2.b, g);
+		n = normalize(mix(n, n0, g * 0.97));
+	}
 	vec3 L = decode(ids.z > 0.5 ? textureLod(lumiere, UV2, 0.0).rgb : lum);
 	float plein = mix(0.33, 1.0, n0.y * 0.5 + 0.5);
 	float li = dot(L, vec3(0.3, 0.55, 0.15));

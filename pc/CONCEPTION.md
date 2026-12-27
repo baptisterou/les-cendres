@@ -40,3 +40,12 @@ Godot 4.8, Forward+. Géométrie en Python (réutilise ../drone/tools/batir), tr
 
 ## Signature
 Tous les jeux sont signés du studio **Shotz Games** (demande de Baptiste) : écran d'ouverture, générique, éditeur du .exe.
+
+## Pas de vide (demande du 27 décembre, 13 h 35)
+
+« Vérifie qu'il n'y ait aucune zone vide sur la map et que toutes les zones soient fun en drone mais toutes variées. »
+
+- Mesure de départ : 72 % des terres à plus de 150 m d'un endroit où jouer, mer presque vide. Après : 18 %, et aucun point au-delà de 325 m.
+- 30 terrains de vol nommés, chacun avec son geste : enfiler, plonger, monter en vrille, raser, rattraper, tenir sur place, danser. Leur jeu est optionnel, commence quand on y touche et rallume le lieu quand il est réussi.
+- 189 petits lieux semés là où il manquait quelque chose, le plus différents possible de leurs voisins, chacun avec une ligne d'éclats.
+- 23 bornes de recharge de plus, peinture « Plein vent » à 15 terrains, « Horizon » aux 30.

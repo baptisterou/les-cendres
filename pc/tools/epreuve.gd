@@ -274,6 +274,7 @@ func e_jouer(a) -> void:
 		while not gagne[0] and t < 75.0:
 			await tic(); t += dt(); bloc += dt()
 			d.coque = d.coque_max()
+			if "bavard" in OS.get_cmdline_user_args() and int(t * 120) % 240 == 0: print("  ", snappedf(t, 0.1), " ", d.global_position.snapped(Vector3.ONE * 0.1), " vise ", vise_i, " route ", route.size(), " pris ", T._nb, " vit ", snappedf(d.velocity.length(), 0.1))
 			if gagne[0] or T.ici != id and t < 1.0: continue
 			if z.jeu in ["fil", "nuee", "pose"]:
 				var i := T._nb
