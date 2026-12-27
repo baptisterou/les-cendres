@@ -212,11 +212,51 @@ func _page_reglages() -> void:
 	_choix(d, "Axe vertical", "inverse", [false, true], func() -> void: jeu.partie.regle_drone(), ["Normal", "Inversé"])
 	_choix(d, "Pilotage", "acro", [false, true], func() -> void: jeu.partie.regle_drone(), ["Assisté", "Acro (manuel)"])
 	_choix(d, "Vibrations", "vibre", [true, false], Callable(), ["Oui", "Non"])
+	_choix(d, "Cinématiques", "cinema", [true, false], Callable(), ["Oui", "Non"])
 	var vol := [0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0]
 	var vn := ["0", "20", "40", "60", "80", "90", "100"]
 	_choix(d, "Musique", "musique", vol, func() -> void: jeu.sons.volumes(), vn)
 	_choix(d, "Sons", "sons", vol, func() -> void: jeu.sons.volumes(), vn)
 	_choix(d, "Voix", "voix", vol, func() -> void: jeu.sons.volumes(), vn)
+	var v := _colonne(Vector2(120, size.y - 230))
+	_bouton("Joystick d'avion", func() -> void: ouvre("joystick"), 40, v)
+	_bouton("Retour", retour, 40, v)
+	_pied("Gauche et droite pour changer, ou clique sur la valeur")
+
+## Un joystick d'avion range ses axes à sa façon : on choisit ici lequel fait quoi, en les regardant bouger.
+func _page_joystick() -> void:
+	_entete("Joystick d'avion")
+	var g := _colonne(Vector2(120, 200), 760, 2)
+	var axes := [0, 1, 2, 3, 4, 5, 6, 7]
+	var na := ["Axe 1", "Axe 2", "Axe 3", "Axe 4", "Axe 5", "Axe 6", "Axe 7", "Axe 8"]
+	_choix(g, "Piloter avec", "joystick", [false, true], func() -> void: Commandes.branche_appareil(), ["Clavier ou manette", "Joystick d'avion"])
+	_choix(g, "Manche gauche-droite : glisser", "j_roulis", axes, Callable(), na)
+	_choix(g, "Manche avant-arrière : avancer", "j_tangage", axes, Callable(), na)
+	_choix(g, "Sens avant-arrière", "j_inv_tangage", [false, true], Callable(), ["Normal", "Inversé"])
+	_choix(g, "Torsion ou palonnier : tourner", "j_lacet", axes, Callable(), na)
+	_choix(g, "Sens de rotation", "j_inv_lacet", [false, true], Callable(), ["Normal", "Inversé"])
+	_choix(g, "Manette des gaz : monter", "j_gaz", axes, Callable(), na)
+	_choix(g, "Sens des gaz", "j_inv_gaz", [false, true], Callable(), ["Normal", "Inversé"])
+	_texte("Bouge ton joystick : la barre qui bouge te dit quel axe choisir.", Vector2(1000, 200), 26, Style.GRIS, Style.fin)
+	var vu := Control.new()
+	vu.position = Vector2(1000, 250)
+	_boite.add_child(vu)
+	vu.draw.connect(func() -> void:
+		for k in 8:
+			var x: float = jeu.commandes.axe_brut(k)
+			var y := k * 46.0
+			vu.draw_string(Style.demi, Vector2(0, y + 24), "Axe %d" % (k + 1), HORIZONTAL_ALIGNMENT_LEFT, 90, 24, Style.BLANC)
+			vu.draw_rect(Rect2(100, y + 6, 400, 22), Color(1, 1, 1, 0.10))
+			vu.draw_rect(Rect2(300, y + 6, x * 200.0, 22), Style.VERT)
+			vu.draw_rect(Rect2(299, y + 2, 2, 30), Color(1, 1, 1, 0.5))
+		vu.draw_string(Style.fin, Vector2(0, 8 * 46.0 + 40), "Gâchette : tirer    Bouton 2 : turbo    Bouton 3 : agir    Chapeau : figures", HORIZONTAL_ALIGNMENT_LEFT, 800, 24, Style.GRIS)
+		vu.draw_string(Style.fin, Vector2(0, 8 * 46.0 + 74), "Manette des gaz au milieu : le drone garde son altitude.", HORIZONTAL_ALIGNMENT_LEFT, 800, 24, Style.GRIS))
+	var tic := Timer.new()
+	tic.wait_time = 0.05
+	tic.autostart = true
+	tic.process_mode = Node.PROCESS_MODE_ALWAYS
+	tic.timeout.connect(vu.queue_redraw)
+	vu.add_child(tic)
 	var v := _colonne(Vector2(120, size.y - 170))
 	_bouton("Retour", retour, 40, v)
 	_pied("Gauche et droite pour changer, ou clique sur la valeur")

@@ -52,3 +52,7 @@ Arguments après `--` :
 ## Biomes
 
 `python3 tools/monde/biomes.py` se lance après `correze.py` (et avant l'import Godot). Il découpe la campagne en douze pays (cultures, lavandes, vignes, vergers, lande, marais...), écrit `biomes.png` (teinte du sol lue par `terrain.gdshader`), plante haies, rangs et vergers dans `arbres.bin`, ajoute un terrain de vol par pays et par hameau dans `zones.json` et les guirlandes d'éclats de `guirlandes.json`.
+
+## Matières scannées
+
+`python3 tools/monde/scans.py` se lance après `matieres.py` : il remplace les 32 matières peintes par code par des relevés photo de Poly Haven (licence CC0), en gardant la couleur moyenne de chacune. Il lui faut le réseau vers api.polyhaven.com et dl.polyhaven.org. La liste des relevés est dans `assets/matieres/SOURCES.txt`.

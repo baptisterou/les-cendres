@@ -67,6 +67,12 @@ func _ready() -> void:
 	cinema.prepare(self)
 	partie.recit.debut.connect(cinema.ouverture)
 	partie.recit.mission_finie.connect(cinema.cloture)
+	partie.recit.mission_finie.connect(func(_i: int) -> void:      # l'autonomie grandit avec l'histoire
+		var d := partie.drone
+		var avant := d.autonomie
+		d.autonomie += Drone.GAIN_MISSION
+		d.batterie = d.autonomie
+		partie.annonce.emit("Autonomie +%d s" % int(d.autonomie - avant), "Batterie : %d min %02d" % [int(d.autonomie) / 60, int(d.autonomie) % 60]))
 	partie.arene.terminee.connect(func(g: bool, pl: int, cl: Array) -> void:
 		resultat = {"gagnee": g, "place": pl, "classement": cl}
 		if g and partie.arene.rang >= 2:

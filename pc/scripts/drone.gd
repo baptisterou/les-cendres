@@ -55,6 +55,7 @@ var fig_nb := 0
 var pres := {"g": 9.0, "d": 9.0, "h": 9.0, "b": 9.0, "min": 9.0}
 var phare := 0.0
 var phare_force := -1.0               # -1 : automatique, 0 éteint, 1 allumé
+const GAIN_MISSION := 10.0            # secondes d'autonomie gagnées à chaque mission terminée
 var autonomie := 180.0                # secondes : trois minutes
 var batterie := 180.0
 var infini := false                   # balade : la batterie ne descend pas
@@ -121,7 +122,7 @@ func choisis(nom: String) -> void:
 	spec = MODELES[nom]
 	_forme.radius = spec.rayon
 	quad.regle(spec)
-	autonomie = 180.0 + 20.0 * Etat.niveau("batterie")
+	autonomie = 180.0 + 20.0 * Etat.niveau("batterie") + GAIN_MISSION * mini(int(Etat.d.chapitre), Histoire.nb())     # trois minutes, puis chaque mission finie en ajoute
 	coque = spec.coque * (1.0 + 0.15 * Etat.niveau("coque"))
 	if visuel:
 		visuel.queue_free()

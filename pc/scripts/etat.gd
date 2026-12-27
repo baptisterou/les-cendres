@@ -14,6 +14,7 @@ const VIDE := {
 const DEFAUT := {
 	"qualite": 2, "choisie": false, "fenetre": false, "vsync": true, "echelle": 1.0, "souris": 1.0, "inverse": false, "champ": 84.0, "roulis": 0.6, "poursuite": true, "acro": false,
 	"musique": 0.8, "sons": 0.9, "voix": 0.9, "sous_titres": true, "images": false, "secousses": 1.0, "vibre": true,
+	"cinema": true, "joystick": false, "j_roulis": 0, "j_tangage": 1, "j_lacet": 2, "j_gaz": 3, "j_inv_tangage": false, "j_inv_lacet": false, "j_inv_gaz": false,
 }
 
 static var d: Dictionary = VIDE.duplicate(true)

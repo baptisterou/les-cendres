@@ -93,6 +93,21 @@ func v_cine(a) -> void:      # cine:chapitre:secondes[:fin] : la cinématique d'
 	await attends(4)
 	jeu.cinema.set_process(true)
 	Cinema.force = false
+func v_portrait(a) -> void:  # portrait:distance:hauteur:angle : le pilote vu de près
+	jeu.cinema.passe()
+	await entre(3)
+	jeu.partie.monde.ciel.heure = 17.5
+	jeu.partie.monde.ciel.avance = false
+	jeu.partie.monde.ciel.expo = jeu.partie.monde.ciel.cible_expo()
+	var c := jeu.cinema.camp()
+	var an := deg_to_rad(float(a[3]))
+	jeu.partie.oeil = jeu.cinema.cam
+	jeu.cinema.cam.make_current()
+	jeu.cinema.cam.fov = 40
+	jeu.cinema.cam.global_position = c + Vector3(-cos(an) * float(a[1]), float(a[2]), sin(an) * float(a[1]))
+	jeu.cinema.cam.look_at(c + Vector3(0, 0.95, 0))
+	jeu.hud.visible = false
+	await attends(6)
 func v_ecran(a) -> void:
 	await entre(int(a[2]) if a.size() > 2 else 5, {"quartiers": Baie.QUARTIERS.keys(), "relais": ["combe", "pont", "stade"], "bornes": ["barriere", "carriere", "rive", "combe", "pont"], "eclats": 230})
 	jeu.ouvre_ecran(a[1])
