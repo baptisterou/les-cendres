@@ -22,7 +22,7 @@ ICI = Path(__file__).resolve().parent
 CASE = 128.0
 D = json.load(gzip.open(ICI / "correze/plan.json.gz", "rt"))
 SOLS = json.load(open("/tmp/pc/cz_sols.json"))
-MAIRIE = (200.0, -6400.0)
+MAIRIE = (110.0, -6330.0)                       # entre la mairie et Saint-Martial
 PIERRES = [(1.0, .97, .90), (.92, .90, .86), (1.06, 1.0, .88), (.86, .84, .82), (1.02, .94, .84)]
 ENDUITS = [(.93, .88, .76), (.88, .84, .78), (.95, .92, .86), (.84, .78, .66), (.90, .80, .70), (.78, .80, .78)]
 PEINTS = [(.8, .9, .86), (.96, .86, .7), (.9, .78, .74), (.8, .88, .9), (.95, .84, .68), (.86, .76, .8), (.92, .92, .86)]
@@ -326,7 +326,7 @@ def batiment(M, b, o, mods, routes, al):
             a, bb = ring[i], ring[(i + 1) % len(ring)]
             d = (bb - a) / lon[i]
             q = a + d * al.uniform(.3, .7) * lon[i]
-            F.pan_lierre(M, (q[0] - d[1] * (ep / 2 + .03), y0 + al.uniform(1.5, E * niv - .5), q[1] + d[0] * (ep / 2 + .03)), (d[0], 0, d[1]), 2.6, 3.4, 9)
+            F.pan_lierre(M, (q[0] - d[1] * (ep / 2 + .03), y0 + al.uniform(2.6, max(2.8, E * niv - .3)), q[1] + d[0] * (ep / 2 + .03)), (d[0], 0, d[1]), 2.6, 3.4, (-d[1], 0, d[0]))
     return dict(g=genre, niv=niv, h=round(faite, 1))
 
 
