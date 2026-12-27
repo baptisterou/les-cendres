@@ -209,7 +209,7 @@ func vois(p: Vector3) -> void:
 	RenderingServer.global_shader_parameter_set("g_oeil", p)
 	var c := Vector2i(floori(p.x / CASE), floori(p.z / CASE))
 	for h in herbes:
-		h.visible = p.y < Relief.hauteur(p.x, p.z) + 70.0
+		h.visible = p.y < Relief.hauteur(p.x, p.z) + 70.0 and not h.get_meta("coupe", false)
 	if c == _case_vue:
 		return
 	_case_vue = c

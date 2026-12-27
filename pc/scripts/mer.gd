@@ -3,6 +3,7 @@ extends Node3D
 ## La mer suit la caméra en anneaux ; le lac de Lorn a son propre plan.
 
 const LAC := 102.0
+const BORD: Array[Vector2] = [Vector2(1978, -1996), Vector2(2080, -1975), Vector2(2310, -1930), Vector2(2590, -2040), Vector2(2760, -2300), Vector2(2670, -2590), Vector2(2425, -2735), Vector2(2180, -2650), Vector2(2060, -2410), Vector2(1975, -2200)]
 var mat: ShaderMaterial
 var mat_lac: ShaderMaterial
 var _anneaux: MeshInstance3D
@@ -24,8 +25,8 @@ func _ready() -> void:
 	add_child(_anneaux)
 	var l := MeshInstance3D.new()
 	var bord := PackedVector2Array()
-	for q in [[1978, -1996], [2080, -1975], [2310, -1930], [2590, -2040], [2760, -2300], [2670, -2590], [2425, -2735], [2180, -2650], [2060, -2410], [1975, -2200]]:
-		bord.append(Vector2(q[0] - 2345, q[1] + 2330))
+	for q in BORD:
+		bord.append(Vector2(q.x - 2345, q.y + 2330))
 	var o := []
 	o.resize(Mesh.ARRAY_MAX)
 	var st := PackedVector3Array()

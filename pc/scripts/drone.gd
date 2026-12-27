@@ -416,9 +416,13 @@ func _avance(dt: float) -> void:
 
 ## La mer est à zéro, le lac de Lorn plus haut.
 static func niveau_eau(p: Vector3) -> float:
-	if p.x > 1950.0 and p.x < 2780.0 and p.z < -1960.0 and p.z > -2750.0 and Relief.hauteur(p.x, p.z) < Mer.LAC:
-		return Mer.LAC
-	return 0.0 if Relief.hauteur(p.x, p.z) < 0.5 and Relief.masque(p.x, p.z).a > 0.5 else -99.0
+	var h := Relief.hauteur(p.x, p.z)
+	if p.x > 1950.0 and p.z < -1950.0 and h < Mer.LAC and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), Mer.BORD):
+		# derrière le mur du barrage seulement : devant, c'est le vide
+		var b: Transform3D = Baie.peuple.poses.barrage[0]
+		if (b.affine_inverse() * p).z < -4.0:
+			return Mer.LAC
+	return 0.0 if h < 0.5 and Relief.masque(p.x, p.z).a > 0.5 else -99.0
 
 ## Pris dans une fente plus étroite que lui, le drone rétrécit et recule vers le dernier endroit libre.
 func _decoince(dt: float) -> void:

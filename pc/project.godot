@@ -93,6 +93,10 @@ g_couverture={
 "type": "float",
 "value": 0.4
 }
+g_courant={
+"type": "sampler2D",
+"value": ""
+}
 g_hauteur={
 "type": "sampler2D",
 "value": ""
@@ -105,3 +109,4 @@ g_masques={
 "type": "sampler2D",
 "value": ""
 }
+
