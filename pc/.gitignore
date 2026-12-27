@@ -1,0 +1,9 @@
+.godot/
+build/
+__pycache__/
+# fabriqués par tools/monde (voir README) : trop lourds pour le dépôt
+assets/matieres/*.png
+assets/monde/
+assets/modules/
+assets/grands/
+assets/sons/

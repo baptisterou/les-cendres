@@ -1,0 +1,31 @@
+class_name Matieres
+## Les matières partagées par tout le monde.
+
+static var _bati: ShaderMaterial
+static var feuilles: ShaderMaterial
+static var calques: ShaderMaterial
+static var _par_module := {}
+
+static func prepare() -> void:
+	if _bati:
+		return
+	_bati = ShaderMaterial.new()
+	_bati.shader = load("res://shaders/bati.gdshader")
+	_bati.set_shader_parameter("couleurs", load("res://assets/matieres/couleur.png"))
+	_bati.set_shader_parameter("reliefs", load("res://assets/matieres/relief.png"))
+	_bati.set_shader_parameter("bruit", load("res://assets/matieres/bruit.png"))
+	feuilles = ShaderMaterial.new()
+	feuilles.shader = load("res://shaders/feuilles.gdshader")
+	feuilles.set_shader_parameter("planche", load("res://assets/matieres/decoupes.png"))
+	calques = ShaderMaterial.new()
+	calques.shader = load("res://shaders/calques.gdshader")
+	calques.set_shader_parameter("planche", load("res://assets/matieres/decoupes.png"))
+
+static func bati(m: ModuleBaie) -> ShaderMaterial:
+	prepare()
+	if not _par_module.has(m):
+		var x: ShaderMaterial = _bati.duplicate()
+		if m and m.lumiere:
+			x.set_shader_parameter("lumiere", m.lumiere)
+		_par_module[m] = x
+	return _par_module[m]
